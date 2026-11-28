@@ -72,3 +72,8 @@ logging:
       parentSpanId=%X{parentSpanId}]
       %m%n
     # Structured logging pattern for distributed trace correlation
+
+# Give peer replication requests more time to complete under load.
+eureka:
+  server:
+    peer-node-read-timeout-ms: 10000

@@ -8,7 +8,7 @@ import java.util.Map;
 import com.cinematography.core.constants.CommonResponseCodes;
 
 public class ApiResponseCode extends CommonResponseCodes {
-    
+
 	private ApiResponseCode() {
 		throw new UnsupportedOperationException("This is a utility class and cannot be instantiated");
 	}
@@ -72,7 +72,6 @@ public class ApiResponseCode extends CommonResponseCodes {
 	public static List<Long> getUSERPERMISSION() {
 		return USR_PERMISSION;
 	}
-	
 
 	public static final String CUSTID_NUM_MSG = "Customer ID should be numeric";
 	public static final String CONTID_NUM_MSG = "Contract ID should be numeric";
@@ -120,7 +119,7 @@ public class ApiResponseCode extends CommonResponseCodes {
 	private static final List<String> USER_SECURED = Arrays.asList("Y", "N");
 	private static final List<Integer> USR_ROLE_ID = Arrays.asList(1, 2, 3, 4);
 
-	private static final List<Long> USR_PERMISSION = Arrays.asList(1L, 2L,3L, 4L, 5L, 6L);
+	private static final List<Long> USR_PERMISSION = Arrays.asList(1L, 2L, 3L, 4L, 5L, 6L);
 
 	public static final String DB_MSG = "Error closing DB connection";
 	public static final String NO_CONTENT = "404";
@@ -228,19 +227,19 @@ public class ApiResponseCode extends CommonResponseCodes {
 			"application/vnd.openxmlformats-officedocument.presentationml.presentation", "image/png", "image/jpeg",
 			"text/plain", "application/zip", "application/json");
 	public static final String CONTRACTSTATUS = "contractStatus";
-	
+
 	public static final String USERNAME = "username";
 	public static final String REPORT_REQUEST = "reportRequest must not be null";
 	public static final String USER_VALUE = "UserValue must not be null";
 	public static final String ROLEID = "roleId";
 	public static final String EMAILID = "emailId";
 	public static final String SECURE = "secure";
-	public static final String  BEARER = "Bearer ";
+	public static final String BEARER = "Bearer ";
 	public static final String AUTHORIZATION = "Authorization";
-	public static final String  PASSWORD = "password";
+	public static final String PASSWORD = "password";
 	public static final String NO_DATA_SOURCE = "No DataSource available.";
-	public static final String AUTH_API_FAILED= ">>> [ADMIN-API.{}.{}] -> failed: {} <<<";
-	
+	public static final String AUTH_API_FAILED = ">>> [ADMIN-API.{}.{}] -> failed: {} <<<";
+
 	public static final String STATUS_SHOULD = "Status should be :";
 	public static final String TOKEN = "token";
 	public static final String UNEXPECTED_ERROR = "An unexpected error occurred while processing your request.";
@@ -253,7 +252,7 @@ public class ApiResponseCode extends CommonResponseCodes {
 	public static final String MONTH_YEAR_INVALID = "monthYear.invalid";
 	public static final String NOT_FOUND_POWERBI_TRANS_DATA = "No data found for powerbi transaction report";
 	public static final String OTHER = "OTHER";
-	public static final String  POSTMAN_COLL_FILE= "Postman collection file '";
+	public static final String POSTMAN_COLL_FILE = "Postman collection file '";
 	public static final String FILE = "File '";
 	public static final String CONTRACT_PDF = "CONTRACT_PDF";
 	public static final String CONTRACT_WORD = "CONTRACT_WORD";
@@ -263,9 +262,13 @@ public class ApiResponseCode extends CommonResponseCodes {
 	public static final String SIZE = "size";
 	public static final String PAGE_INVALID = "page.invalid";
 	public static final String SIZE_INVALID = "size.invalid";
-	public static final List<Integer> ALLOWED_PAGE_SIZES =  List.of(10, 20, 30, 50, 100);
+	public static final List<Integer> ALLOWED_PAGE_SIZES = List.of(10, 20, 30, 50, 100);
 	public static final String PAGE_SIZE = "pageSize";
 	public static final String STATUS = "status";
 	public static final String SKU_NUMBER = "skuNumber";
-	public static final String TOTAL_ROWS =  "TotalRows";
+	public static final String TOTAL_ROWS = "TotalRows";
+	public static final String START_AT = "startsAt";
+	public static final String END_AT = "endsAt";
+	public static final String TEXT = "TEXT";
+	public static final String IMAGE = "IMAGE";
 }

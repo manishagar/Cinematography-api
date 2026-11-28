@@ -49,83 +49,177 @@ SET expiry = DATEADD(DAY, 90, SYSUTCDATETIME()),
 WHERE status = 'ACTIVE';
 GO
 
+CREATE SEQUENCE [dbo].[banner_id_seq] 
+ AS [bigint]
+ START WITH 1
+ INCREMENT BY 1
+ MINVALUE -9223372036854775808
+ MAXVALUE 9223372036854775807
+ CACHE 
+GO
 -- Run in your application database
+CREATE TABLE [Banners](
+    [banner_id] [bigint]  NOT NULL,
+    [banner_type] [varchar](5) NOT NULL,
+    [title] [nvarchar](200) NOT NULL,
+    [subtitle] [nvarchar](1000) NULL,
+    [alt_text] [nvarchar](250) NULL,
+    [background_color] [char](7) NULL,
+    [text_color] [char](7) NULL,
+    [starts_at] [datetime2](6) NULL,
+    [ends_at] [datetime2](6) NULL,
+    [active] [bit] NOT NULL DEFAULT (1),
+    [created_at] [datetime2](6) NOT NULL DEFAULT SYSUTCDATETIME(),
+    [created_by] [varchar](50) NOT NULL,
+    [modified_at] [datetime2](6) NULL,
+    [modified_by] [varchar](50) NULL,
 
-IF OBJECT_ID(N'dbo.Banners', N'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.Banners
-    (
-        banner_id BIGINT IDENTITY(1,1)
-            CONSTRAINT PK_Banners PRIMARY KEY,
+    CONSTRAINT PK_Banners PRIMARY KEY(banner_id),
 
-        banner_type VARCHAR(5) NOT NULL,
+    CONSTRAINT CK_Banners_Type
+        CHECK (banner_type IN ('TEXT', 'IMAGE')),
 
-        title NVARCHAR(200) NOT NULL,
+    CONSTRAINT CK_Banners_Title
+        CHECK (LEN(LTRIM(RTRIM(title))) > 0),
 
-        subtitle NVARCHAR(1000) NULL,
-
-        alt_text NVARCHAR(250) NULL,
-
-        background_color CHAR(7) NOT NULL,
-
-        text_color CHAR(7) NOT NULL,
-
-        active BIT NOT NULL
-            CONSTRAINT DF_Banners_Active DEFAULT (1),
-
-        starts_at DATETIME2(3) NULL,
-
-        ends_at DATETIME2(3) NULL,
-
-        image_content_type VARCHAR(10) NULL,
-
-        image_bytes VARBINARY(MAX) NULL,
-
-        -- Audit columns
-        created_by BIGINT NOT NULL,
-
-        created_at DATETIME2(3) NOT NULL
-            CONSTRAINT DF_Banners_Created
-            DEFAULT SYSUTCDATETIME(),
-
-        updated_by BIGINT NULL,
-
-        updated_at DATETIME2(3) NULL,
-
-        -- Constraints
-        CONSTRAINT CK_Banners_Type
-            CHECK (banner_type IN ('TEXT', 'IMAGE')),
-
-        CONSTRAINT CK_Banners_Schedule
-            CHECK (
-                starts_at IS NULL
-                OR ends_at IS NULL
-                OR ends_at > starts_at
-            ),
-
-        CONSTRAINT CK_Banners_Image
-            CHECK (
-                (
-                    banner_type = 'TEXT'
-                    AND image_content_type IS NULL
-                    AND image_bytes IS NULL
-                )
-                OR
-                (
-                    banner_type = 'IMAGE'
-                    AND image_content_type IS NOT NULL
-                    AND image_content_type IN
-                        ('image/png', 'image/jpeg')
-                    AND image_bytes IS NOT NULL
-                    AND DATALENGTH(image_bytes)
-                        BETWEEN 1 AND 10485760
-                )
+    CONSTRAINT CK_Banners_TypeFields
+        CHECK (
+            (
+                banner_type = 'TEXT'
+                AND background_color IS NOT NULL
+                AND text_color IS NOT NULL
+                AND alt_text IS NULL
             )
-    );
-END;
+            OR
+            (
+                banner_type = 'IMAGE'
+                AND background_color IS NULL
+                AND text_color IS NULL
+            )
+        ),
+
+    CONSTRAINT CK_Banners_Schedule
+        CHECK (
+            starts_at IS NULL
+            OR ends_at IS NULL
+            OR ends_at > starts_at
+        ),
+
+    CONSTRAINT CK_Banners_Modified
+        CHECK (
+            (
+                modified_by IS NULL
+                AND modified_at IS NULL
+            )
+            OR
+            (
+                modified_by IS NOT NULL
+                AND modified_at IS NOT NULL
+                AND modified_at >= created_at
+            )
+        )
+)
 GO
 
 
+IF OBJECT_ID(N'Banner_Images', N'U') IS NULL
+BEGIN
+    CREATE TABLE Banner_Images
+    (
+        image_id BIGINT IDENTITY(1,1)
+            CONSTRAINT PK_Banner_Images PRIMARY KEY,
+
+        banner_id BIGINT NOT NULL,
+
+        file_name NVARCHAR(255) NOT NULL,
+
+        file_path NVARCHAR(1000) NOT NULL,
+
+        file_size BIGINT NOT NULL,
+
+        content_type VARCHAR(100) NOT NULL,
+
+        image_type VARCHAR(10) NOT NULL,
+
+        status BIT NOT NULL
+            CONSTRAINT DF_Banner_Images_Status
+            DEFAULT (1),
+
+        -- Audit columns
+
+        created_by BIGINT NOT NULL,
+
+        created_on DATETIME2(3) NOT NULL
+            CONSTRAINT DF_Banner_Images_CreatedOn
+            DEFAULT SYSUTCDATETIME(),
+
+        modified_by BIGINT NULL,
+
+        modified_on DATETIME2(3) NULL,
+
+        -- Foreign key
+
+        CONSTRAINT FK_Banner_Images_Banners
+            FOREIGN KEY (banner_id)
+            REFERENCES dbo.Banners(banner_id),
+
+        -- Maximum image size: 10 MB
+
+        CONSTRAINT CK_Banner_Images_Size
+            CHECK (
+                file_size BETWEEN 1 AND 10485760
+            ),
+
+        -- Image content type validation
+
+        CONSTRAINT CK_Banner_Images_ContentType
+            CHECK (
+                content_type IN (
+                    'image/png',
+                    'image/jpeg'
+                )
+            ),
+
+        -- Image type validation
+
+        CONSTRAINT CK_Banner_Images_Type
+            CHECK (
+                (
+                    image_type = 'PNG'
+                    AND content_type = 'image/png'
+                )
+                OR
+                (
+                    image_type IN ('JPG', 'JPEG')
+                    AND content_type = 'image/jpeg'
+                )
+            ),
+
+        -- Audit validation
+
+        CONSTRAINT CK_Banner_Images_Modified
+            CHECK (
+                (
+                    modified_by IS NULL
+                    AND modified_on IS NULL
+                )
+                OR
+                (
+                    modified_by IS NOT NULL
+                    AND modified_on IS NOT NULL
+                    AND modified_on >= created_on
+                )
+            )
+    );
+
+    CREATE UNIQUE INDEX UX_Banner_Images_Active
+        ON Banner_Images(banner_id)
+        WHERE status = 1;
+
+    CREATE INDEX IX_Banner_Images_BannerId
+        ON .Banner_Images(banner_id);
+END;
+GO
 
 
 IF OBJECT_ID(N'Folders', N'U') IS NULL

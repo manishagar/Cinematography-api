@@ -5,6 +5,7 @@ import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.jspecify.annotations.NonNull;
@@ -32,9 +33,12 @@ import com.cinematography.adminapi.cinematography.dtos.ExpiredPasswordChangeRequ
 import com.cinematography.adminapi.cinematography.dtos.FolderContentDetails;
 import com.cinematography.adminapi.cinematography.dtos.FolderDetails;
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
+import com.cinematography.adminapi.cinematography.entities.BannerValue;
 import com.cinematography.adminapi.exception.PasswordExpiryException;
 import com.cinematography.core.constants.CommonResponseCodes;
 import com.cinematography.core.dto.ApiResponse;
+import com.cinematography.core.util.DateUtils;
+import com.cinematography.cust.util.AuthUtilsEnum;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
@@ -53,6 +57,7 @@ public class ShreeVaniAdminController {
 	private final AdminServiceBundle adminServiceBundle;
 	private final AdminInfraBundle infra;
 	private final AdminValidatorBundle adminValidatorBundle;
+	private final AdminUtilitiesBundle adminUtilitiesBundle;
 
 	@Observed
 	@Tag(name = "user-login", description = "Operations about user login")
@@ -311,12 +316,20 @@ public class ShreeVaniAdminController {
 
 		try {
 
+			BannerValue bannerValue = Objects.requireNonNull(adminUtilitiesBundle.bannerDetailsUtility.getBannerDetailsValue(bannerDetails),"Mapper returned null BannerValue");
+			BannerValue banneerDetailsV = adminServiceBundle.bannerDetailsService.registerBanner(bannerValue);
+			bannerDetails.setBannerId(String.valueOf(banneerDetailsV.getBannerId()));
+
+			Optional<String> createdOn = DateUtils.formatToStringDateTime(banneerDetailsV.getCreatedAt(),
+					AuthUtilsEnum.Constants.DATE_TIME_FORMAT);
+			createdOn.ifPresent(bannerDetails::setCreatedOn);
+
 			apiRes.setData(bannerDetails);
 			apiRes.setStatus(CommonResponseCodes.SUCCESS);
 
 		} catch (Exception e) {
 			apiRes.setStatus(CommonResponseCodes.ERROR);
-			log.error("AdminController addCustomerDetails error {} ", e.getMessage());
+			log.error("AdminController addBannerDetails error", e);
 
 			messages.add(CommonResponseCodes.ERROR_MSG);
 			apiRes.setMessages(messages);

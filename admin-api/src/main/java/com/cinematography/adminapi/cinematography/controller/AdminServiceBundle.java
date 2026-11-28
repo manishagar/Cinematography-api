@@ -3,6 +3,7 @@ package com.cinematography.adminapi.cinematography.controller;
 import org.springframework.stereotype.Component;
 
 import com.cinematography.adminapi.cinematography.service.AdminService;
+import com.cinematography.adminapi.cinematography.service.BannerDetailsService;
 import com.cinematography.adminapi.cinematography.service.EmailService;
 import com.cinematography.adminapi.cinematography.service.FileManagementService;
 import com.cinematography.cust.service.JwtService;
@@ -19,6 +20,8 @@ public class AdminServiceBundle {
 
     public final EmailService emailService;
 
-    public  final FileManagementService fileManagementService;
+    public final FileManagementService fileManagementService;
+    
+    public final BannerDetailsService bannerDetailsService;
 
 }
