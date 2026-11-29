@@ -1,0 +1,37 @@
+# Server networking, TLS termination, and embedded container configuration
+server:
+  port: 8443  # HTTPS listener port for the service
+  address: 127.0.0.1
+
+  ssl:
+    enabled: true
+    key-store: file:/opt/cinematography/config/cine-apis-all.p12
+    key-store-password: ${KEYSTORE_PASSWORD}
+    key-store-type: pkcs12
+    key-alias: cine-apis-all
+    key-password: ${KEYSTORE_PASSWORD}
+    # TLS configuration for encrypted client communication
+
+# Application-level security configuration
+microservice:
+  security:
+    jwt:
+      secret-key:  ${JWT_TOKEN}
+      expiration-time: 3600000
+      # JWT signing secret (must be externalized in secure stores for production)
+
+# Service discovery and registration configuration
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+    securePort: ${server.port}
+    securePortEnabled: true
+    nonSecurePortEnabled: false
+    # Instance identity and secure registration settings
+
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+      # Eureka server endpoint for service registration

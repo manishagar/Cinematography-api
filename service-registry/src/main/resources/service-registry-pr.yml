@@ -1,6 +1,7 @@
 # Server networking configuration for Eureka registry
 server:
   port: 8761  # HTTP listener port for Eureka dashboard and registry API
+  address: 127.0.0.1
 
 # Uncomment to enable HTTPS for Eureka server
 #  address: 0.0.0.0  # Listen on all network interfaces
@@ -19,6 +20,7 @@ eureka:
   instance:
     hostname: localhost
     prefer-ip-address: true
+    ip-address: 127.0.0.1
     # Registry instance identity
 
   client:
@@ -27,9 +29,9 @@ eureka:
     # Disabled because this application is the Eureka server itself
 
     serviceUrl:
-      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+      defaultZone: http://localhost:8761/eureka/
       # Self-referencing registry endpoint
 
   server:
-    enable-self-preservation: false
+    enable-self-preservation: true
     # Disabled to immediately evict unhealthy instances in non-production environments

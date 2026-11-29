@@ -27,6 +27,63 @@ CREATE TABLE [users](
     CONSTRAINT PK_users primary key(user_id))
 GO
 
+INSERT INTO [dbo].[users]
+( [user_id],
+    [username],
+    [password],
+    [name],
+    [surname],
+    [gender],
+    [status],
+    [expiry],
+    [login_dt],
+    [creation_dt],
+    [updated_dt],
+    [phone],
+    [email],
+    [address_one],
+    [address_two],
+    [address_three],
+    [city],
+    [country],
+    [zip_code],
+    [role_id],
+    [hash],
+    [salt],
+    [logout_dt],
+    [created_by],
+    [modified_by]
+)
+VALUES
+(
+     1,
+    'shreevani',                              -- username
+    'cVU+dGxyTB73ES9MoeLzGDgbtYZGuH4z8lOqWsUhnJE=',                             -- password
+    'Anant',                              -- name
+    'Agarwal',                               -- surname
+    'MALE',                               -- gender
+    'ACTIVE',                             -- status
+    DATEADD(DAY, 90, SYSUTCDATETIME()),     -- expiry
+    NULL,                                 -- login_dt
+    SYSUTCDATETIME(),                     -- creation_dt
+    NULL,                                 -- updated_dt
+    '9654607983',                         -- phone
+    'manishag2006@gmail.com',                  -- email
+    'Address Line 1',                     -- address_one
+    NULL,                                 -- address_two
+    NULL,                                 -- address_three
+    'Gurugram',                           -- city
+    'INDIA',                              -- country
+    '122001',                             -- zip_code
+    1,                                   -- role_id
+    'YkR1ABaNcK+bTqu/BQDXdHqBS9Uo1ldcTzb/JsqBxxc=',       -- hash
+    'wzebxmci9caz3lyy9sdllj9l5ipsxc',                -- salt
+    NULL,                                 -- logout_dt
+    'SYSTEM',                             -- created_by
+    NULL                                  -- modified_by
+);
+GO
+
 ALTER TABLE dbo.users
 ADD password_changed_dt DATETIME2(6) NULL,
 
@@ -122,188 +179,3 @@ CREATE TABLE [Banners](
 GO
 
 
-IF OBJECT_ID(N'Banner_Images', N'U') IS NULL
-BEGIN
-    CREATE TABLE Banner_Images
-    (
-        image_id BIGINT IDENTITY(1,1)
-            CONSTRAINT PK_Banner_Images PRIMARY KEY,
-
-        banner_id BIGINT NOT NULL,
-
-        file_name NVARCHAR(255) NOT NULL,
-
-        file_path NVARCHAR(1000) NOT NULL,
-
-        file_size BIGINT NOT NULL,
-
-        content_type VARCHAR(100) NOT NULL,
-
-        image_type VARCHAR(10) NOT NULL,
-
-        status BIT NOT NULL
-            CONSTRAINT DF_Banner_Images_Status
-            DEFAULT (1),
-
-        -- Audit columns
-
-        created_by BIGINT NOT NULL,
-
-        created_on DATETIME2(3) NOT NULL
-            CONSTRAINT DF_Banner_Images_CreatedOn
-            DEFAULT SYSUTCDATETIME(),
-
-        modified_by BIGINT NULL,
-
-        modified_on DATETIME2(3) NULL,
-
-        -- Foreign key
-
-        CONSTRAINT FK_Banner_Images_Banners
-            FOREIGN KEY (banner_id)
-            REFERENCES dbo.Banners(banner_id),
-
-        -- Maximum image size: 10 MB
-
-        CONSTRAINT CK_Banner_Images_Size
-            CHECK (
-                file_size BETWEEN 1 AND 10485760
-            ),
-
-        -- Image content type validation
-
-        CONSTRAINT CK_Banner_Images_ContentType
-            CHECK (
-                content_type IN (
-                    'image/png',
-                    'image/jpeg'
-                )
-            ),
-
-        -- Image type validation
-
-        CONSTRAINT CK_Banner_Images_Type
-            CHECK (
-                (
-                    image_type = 'PNG'
-                    AND content_type = 'image/png'
-                )
-                OR
-                (
-                    image_type IN ('JPG', 'JPEG')
-                    AND content_type = 'image/jpeg'
-                )
-            ),
-
-        -- Audit validation
-
-        CONSTRAINT CK_Banner_Images_Modified
-            CHECK (
-                (
-                    modified_by IS NULL
-                    AND modified_on IS NULL
-                )
-                OR
-                (
-                    modified_by IS NOT NULL
-                    AND modified_on IS NOT NULL
-                    AND modified_on >= created_on
-                )
-            )
-    );
-
-    CREATE UNIQUE INDEX UX_Banner_Images_Active
-        ON Banner_Images(banner_id)
-        WHERE status = 1;
-
-    CREATE INDEX IX_Banner_Images_BannerId
-        ON .Banner_Images(banner_id);
-END;
-GO
-
-
-IF OBJECT_ID(N'Folders', N'U') IS NULL
-BEGIN
-
-    CREATE TABLE Folders (
-
-        folder_id BIGINT IDENTITY(1,1) PRIMARY KEY,
-
-        parent_folder_id BIGINT NULL,
-
-        folder_name NVARCHAR(255) NOT NULL,
-
-        description NVARCHAR(1000) NULL,
-
-        language_code VARCHAR(10) NOT NULL DEFAULT 'en',
-
-        status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-
-        created_by NVARCHAR(255) NOT NULL,
-
-        created_dt DATETIME2 NOT NULL
-            DEFAULT SYSUTCDATETIME(),
-
-        modified_by NVARCHAR(255) NULL,
-
-        updated_dt DATETIME2 NULL,
-
-        CONSTRAINT FK_Folders_Parent
-            FOREIGN KEY (parent_folder_id)
-            REFERENCES Folders(folder_id),
-
-        CONSTRAINT CK_Folders_Status
-            CHECK (status IN ('ACTIVE', 'DELETED'))
-    );
-
-    CREATE UNIQUE INDEX UX_Folders_Active_Name
-    ON Folders(parent_folder_id, folder_name)
-    WHERE status = 'ACTIVE';
-
-END;
-GO
-
-IF OBJECT_ID(N'Files', N'U') IS NULL
-BEGIN
-
-    CREATE TABLE Files (
-
-        file_id BIGINT IDENTITY(1,1) PRIMARY KEY,
-
-        folder_id BIGINT NULL,
-
-        file_name NVARCHAR(255) NOT NULL,
-
-        file_path NVARCHAR(2000) NOT NULL,
-
-        file_size BIGINT NOT NULL,
-
-        content_type VARCHAR(255) NULL,
-
-        status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-
-        created_by NVARCHAR(255) NOT NULL,
-
-        created_dt DATETIME2 NOT NULL
-            DEFAULT SYSUTCDATETIME(),
-
-        modified_by NVARCHAR(255) NULL,
-
-        updated_dt DATETIME2 NULL,
-
-        CONSTRAINT FK_Files_Folders
-            FOREIGN KEY (folder_id)
-            REFERENCES Folders(folder_id),
-
-        CONSTRAINT CK_Files_Status
-            CHECK (status IN ('ACTIVE', 'DELETED')),
-
-        CONSTRAINT CK_Files_Size
-            CHECK (file_size >= 0)
-    );
-
-    CREATE INDEX IX_Files_Folder
-    ON Files(folder_id, status);
-
-END;
-GO

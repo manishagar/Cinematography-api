@@ -1,7 +1,7 @@
 # Core Spring Boot configuration and runtime behavior
 spring:
   profiles:
-    active: dv  # Active runtime profile (dv | qa | pp | pd)
+    active: ${SPRING_PROFILES_ACTIVE:dv}  # Active runtime profile (dv | qa | pp | pd)
 
   devtools:
     add-properties: true  # Enable dynamic property updates in development
@@ -32,7 +32,7 @@ spring:
 
           httpclient:
             ssl:
-              use-insecure-trust-manager: true
+              use-insecure-trust-manager: false
               # Allows gateway to trust downstream services with non-public certificates
 
           discovery:
@@ -75,7 +75,7 @@ cinematography:
 # External GUI access configuration
 api:
   gui:
-    baseUrlUI: "https://desktop-s31r7k7,https://10.201.135.151"
+    baseUrlUI: "${GUI_ALLOWED_ORIGINS}"
     # Allowed UI origins for browser-based access
 
 # Application observability: health, metrics, and distributed tracing
@@ -108,7 +108,7 @@ management:
 # Centralized logging configuration with trace correlation support
 logging:
   file:
-    name: ${LOG_DIR:./logs}/${spring.application.name}.log
+    name: /opt/cinematography/logs/api-gateway.log
 
   logback:
     rollingpolicy:
