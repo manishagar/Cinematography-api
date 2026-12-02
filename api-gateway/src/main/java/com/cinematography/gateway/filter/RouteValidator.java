@@ -15,6 +15,7 @@ public class RouteValidator {
     private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
 
     private static final String ADMIN_PATH_PATTERN = "/admin/users/admin/**";
+    private static final String LATEST_NEWS_PATH = "/api/public/banners/latest-news";
 
     public static final String EXPIRED_PASSWORD_PATH =
             "/admin/users/admin/user/changeExpiredPassword";
@@ -78,6 +79,9 @@ public class RouteValidator {
             return false;
         }
         String path = request.getURI().getPath();
+        if (HttpMethod.GET.equals(request.getMethod()) && LATEST_NEWS_PATH.equals(path)) {
+            return false;
+        }
 
         // Admin security rule overrides open list logic if it is an admin secured
         // request
