@@ -45,7 +45,7 @@ spring:
 
 banner:
   upload:
-    directory: 'D:/dev/uploads/banners'
+    directory: ${FILE_UPLOAD_BASE_DIR}
     max-file-size: 10MB
 
 app:
@@ -94,13 +94,6 @@ http:
     connection-request-timeout-ms: 5000
     evict-idle-minutes: 1
     # Prevent connection exhaustion and latency spikes
-
-# File upload configuration for contract storage
-file:
-  upload:
-    base-dir: ${FILE_UPLOAD_BASE_DIR}
-    max-file-size: 10MB
-    # File system limits and storage location
 
 # Centralized logging with trace and span correlation
 logging:
