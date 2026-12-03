@@ -39,5 +39,8 @@ public class BannerDetails {
 
     private String modifiedOn;
 
-    private BannerImageDetails bannerImage;
+    private String fileName;
+    private Long fileSize;
+    private String contentType;
+    private String imageUrl;
 }

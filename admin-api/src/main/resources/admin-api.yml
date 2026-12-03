@@ -43,6 +43,11 @@ spring:
     resources:
       add-mappings: false  # Disable static resource auto-mapping for API-only service
 
+banner:
+  upload:
+    directory: 'D:/dev/uploads/banners'
+    max-file-size: 10MB
+
 app:
   mail:
     from: ${MAIL_FROM:${spring.mail.username}}
@@ -89,14 +94,6 @@ http:
     connection-request-timeout-ms: 5000
     evict-idle-minutes: 1
     # Prevent connection exhaustion and latency spikes
-
-# File upload configuration for contract storage
-file:
-  upload:
-    base-dir: C:/dev/dsg-uploads/contracts
-    max-file-size: 10MB
-    max-files: 2
-    # File system limits and storage location
 
 # Centralized logging with trace and span correlation
 logging:
