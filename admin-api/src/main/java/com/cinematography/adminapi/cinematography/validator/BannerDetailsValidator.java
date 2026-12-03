@@ -21,8 +21,8 @@ public class BannerDetailsValidator implements Validator {
         BannerDetails d = (BannerDetails) target;
         String type = d.getBannerType() == null ? "" : d.getBannerType().trim().toUpperCase(Locale.ROOT);
         d.setBannerType(type);
-        if (!Set.of("TEXT", "IMAGE").contains(type)) reject(errors,"bannerType","Banner type must be TEXT or IMAGE");
-        field(errors,"title",d.getTitle(),200,true);
+        if (!Set.of("TEXT", "IMAGE","JFIF").contains(type)) reject(errors,"bannerType","Banner type must be TEXT or IMAGE or JFIF");
+        field(errors,"title",d.getTitle(),200,false);
         field(errors,"subtitle",d.getSubtitle(),1000,false);
         field(errors,"altText",d.getAltText(),250,false);
         if (d.getActive()==null) reject(errors,"active","Active status is required");
@@ -47,12 +47,12 @@ public class BannerDetailsValidator implements Validator {
         if(file.isEmpty()) { fileError(errors,"Uploaded image must not be empty"); return; }
         if(file.getSize()>10L*1024*1024) fileError(errors,"Maximum image size is 10 MB");
         String mime=file.getContentType();
-        if(mime==null || !Set.of("image/png","image/jpeg").contains(mime.toLowerCase(Locale.ROOT))) fileError(errors,"Only PNG and JPEG images are allowed");
+        if(mime==null || !Set.of("image/png","image/jpeg","image/jfif","image/x-jfif").contains(mime.toLowerCase(Locale.ROOT))) fileError(errors,"Only PNG and JPEG and JFIF images are allowed");
         String name=file.getOriginalFilename();
         if(!StringUtils.hasText(name)) { fileError(errors,"Image file name is required"); return; }
         if(name.length()>255) fileError(errors,"File name should not exceed 255 characters");
         String ext=StringUtils.getFilenameExtension(name);
-        if(ext==null || !Set.of("jpg","jpeg","png").contains(ext.toLowerCase(Locale.ROOT))) fileError(errors,"Only JPG, JPEG and PNG files are allowed");
+        if(ext==null || !Set.of("jpg","jpeg","png","jfif").contains(ext.toLowerCase(Locale.ROOT))) fileError(errors,"Only JPG, JPEG and PNG and JPEG files are allowed");
     }
     private void field(Errors e,String name,String value,int max,boolean required) {
         if(required && !StringUtils.hasText(value)) reject(e,name,name+" is required");
