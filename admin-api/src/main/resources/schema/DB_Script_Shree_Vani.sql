@@ -27,6 +27,63 @@ CREATE TABLE [users](
     CONSTRAINT PK_users primary key(user_id))
 GO
 
+INSERT INTO [dbo].[users]
+( [user_id],
+    [username],
+    [password],
+    [name],
+    [surname],
+    [gender],
+    [status],
+    [expiry],
+    [login_dt],
+    [creation_dt],
+    [updated_dt],
+    [phone],
+    [email],
+    [address_one],
+    [address_two],
+    [address_three],
+    [city],
+    [country],
+    [zip_code],
+    [role_id],
+    [hash],
+    [salt],
+    [logout_dt],
+    [created_by],
+    [modified_by]
+)
+VALUES
+(
+     1,
+    'shreevani',                              -- username
+    'cVU+dGxyTB73ES9MoeLzGDgbtYZGuH4z8lOqWsUhnJE=',                             -- password
+    'Anant',                              -- name
+    'Agarwal',                               -- surname
+    'MALE',                               -- gender
+    'ACTIVE',                             -- status
+    DATEADD(DAY, 90, SYSUTCDATETIME()),     -- expiry
+    NULL,                                 -- login_dt
+    SYSUTCDATETIME(),                     -- creation_dt
+    NULL,                                 -- updated_dt
+    '9654607983',                         -- phone
+    'manishag2006@gmail.com',                  -- email
+    'Address Line 1',                     -- address_one
+    NULL,                                 -- address_two
+    NULL,                                 -- address_three
+    'Gurugram',                           -- city
+    'INDIA',                              -- country
+    '122001',                             -- zip_code
+    1,                                   -- role_id
+    'YkR1ABaNcK+bTqu/BQDXdHqBS9Uo1ldcTzb/JsqBxxc=',       -- hash
+    'wzebxmci9caz3lyy9sdllj9l5ipsxc',                -- salt
+    NULL,                                 -- logout_dt
+    'SYSTEM',                             -- created_by
+    NULL                                  -- modified_by
+);
+GO
+
 ALTER TABLE dbo.users
 ADD password_changed_dt DATETIME2(6) NULL,
 

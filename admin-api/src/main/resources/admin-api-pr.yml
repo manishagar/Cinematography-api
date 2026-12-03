@@ -1,0 +1,65 @@
+# Server networking, TLS termination, and embedded container configuration
+server:
+  port: 8081  # HTTPS listener port for the service
+  address: 127.0.0.1
+
+  ssl:
+    enabled: true
+    key-store: file:/opt/cinematography/config/cine-apis-all.p12
+    key-store-password: ${KEYSTORE_PASSWORD}
+    key-store-type: pkcs12
+    key-alias: cine-apis-all
+    key-password: ${KEYSTORE_PASSWORD}
+    # TLS configuration for encrypted client communication
+
+# Database connectivity and persistence configuration
+spring:
+  datasource:
+    url: 'jdbc:sqlserver://127.0.0.1:1433;databaseName=CinematographyDB;encrypt=true;trustServerCertificate=true'
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    # Primary SQL Server datasource
+
+    hikari:
+      allow-pool-suspension: false
+      maximum-pool-size: 10
+      minimum-idle: 5
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      validation-timeout: 5000
+      # Production-tuned connection pooling for reliability and fast failure
+
+  jpa:
+    database-platform: org.hibernate.dialect.SQLServerDialect
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    # ORM behavior with no schema mutation and no SQL logging
+
+# Application-level security configuration
+microservice:
+  security:
+    salt: ${SECURITY_SALT}
+
+    jwt:
+      secret-key: ${JWT_TOKEN}
+      expiration-time: 3600000
+      # JWT signing secret (must be externalized in secure stores for production)
+
+# Service discovery and registration configuration
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+    securePort: ${server.port}
+    securePortEnabled: true
+    nonSecurePortEnabled: false
+    # Instance identity and secure registration settings
+
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+      # Eureka server endpoint for service registration
