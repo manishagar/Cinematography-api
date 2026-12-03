@@ -5,7 +5,6 @@ import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 import org.jspecify.annotations.NonNull;
@@ -27,18 +26,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cinematography.adminapi.cinematography.dtos.ApiResponseCode;
-import com.cinematography.adminapi.cinematography.dtos.BannerDetails;
 import com.cinematography.adminapi.cinematography.dtos.ChangePasswordDetails;
 import com.cinematography.adminapi.cinematography.dtos.ExpiredPasswordChangeRequest;
 import com.cinematography.adminapi.cinematography.dtos.FolderContentDetails;
 import com.cinematography.adminapi.cinematography.dtos.FolderDetails;
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
-import com.cinematography.adminapi.cinematography.entities.BannerValue;
 import com.cinematography.adminapi.exception.PasswordExpiryException;
 import com.cinematography.core.constants.CommonResponseCodes;
 import com.cinematography.core.dto.ApiResponse;
-import com.cinematography.core.util.DateUtils;
-import com.cinematography.cust.util.AuthUtilsEnum;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
@@ -57,7 +52,6 @@ public class ShreeVaniAdminController {
 	private final AdminServiceBundle adminServiceBundle;
 	private final AdminInfraBundle infra;
 	private final AdminValidatorBundle adminValidatorBundle;
-	private final AdminUtilitiesBundle adminUtilitiesBundle;
 
 	@Observed
 	@Tag(name = "user-login", description = "Operations about user login")
@@ -96,7 +90,8 @@ public class ShreeVaniAdminController {
 
 			log.error("AdminController findUserDetails error", ex);
 			messages.add("Unable to process login.");
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error(messages, HttpStatus.INTERNAL_SERVER_ERROR));
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(ApiResponse.error(messages, HttpStatus.INTERNAL_SERVER_ERROR));
 		}
 		if (CommonResponseCodes.SUCCESS.equalsIgnoreCase(
 				apiRes.getStatus())) {
@@ -280,73 +275,7 @@ public class ShreeVaniAdminController {
 		}
 	}
 
-	@Observed
-	@Tag(name = "banner", description = "Operations about banner")
-	@PostMapping(value = "/banner/add", produces = { MediaType.APPLICATION_JSON_VALUE })
-	public ResponseEntity<ApiResponse<BannerDetails>> addBannerDetails(@RequestBody BannerDetails bannerDetails) {
-		log.info("AdminController addBannerDetails {}", bannerDetails);
-
-		ApiResponse<BannerDetails> apiRes = new ApiResponse<>();
-		List<String> messages = new ArrayList<>();
-		Errors errors = new BeanPropertyBindingResult(bannerDetails, "bannerDetails");
-
-		bannerDetails.setBannerId(null);
-
-		adminValidatorBundle.bannerDetailsValidator.validate(bannerDetails, errors);
-
-		if (errors.hasErrors()) {
-			log.error("AdminController addCustomerDetails validation error {} ", errors.getAllErrors());
-
-			List<String> errorMessages = errors.getAllErrors().stream().map(error -> {
-				if (error instanceof FieldError fieldError) {
-					return fieldError.getField() + ": " + fieldError.getDefaultMessage();
-				} else {
-					return error.getObjectName() + ": " + error.getDefaultMessage();
-				}
-			}).toList();
-
-			messages.addAll(errorMessages);
-			apiRes.setMessages(messages);
-			apiRes.setStatus(CommonResponseCodes.ERROR);
-			apiRes.setStatusCode(CommonResponseCodes.ERROR_CODE);
-
-			return new ResponseEntity<>(ApiResponse.error(apiRes.getMessages(), HttpStatus.BAD_REQUEST),
-					HttpStatus.BAD_REQUEST);
-		}
-
-		try {
-
-			BannerValue bannerValue = Objects.requireNonNull(adminUtilitiesBundle.bannerDetailsUtility.getBannerDetailsValue(bannerDetails),"Mapper returned null BannerValue");
-			BannerValue banneerDetailsV = adminServiceBundle.bannerDetailsService.registerBanner(bannerValue);
-			bannerDetails.setBannerId(String.valueOf(banneerDetailsV.getBannerId()));
-
-			Optional<String> createdOn = DateUtils.formatToStringDateTime(banneerDetailsV.getCreatedAt(),
-					AuthUtilsEnum.Constants.DATE_TIME_FORMAT);
-			createdOn.ifPresent(bannerDetails::setCreatedOn);
-
-			apiRes.setData(bannerDetails);
-			apiRes.setStatus(CommonResponseCodes.SUCCESS);
-
-		} catch (Exception e) {
-			apiRes.setStatus(CommonResponseCodes.ERROR);
-			log.error("AdminController addBannerDetails error", e);
-
-			messages.add(CommonResponseCodes.ERROR_MSG);
-			apiRes.setMessages(messages);
-		}
-
-		if (CommonResponseCodes.SUCCESS.equalsIgnoreCase(apiRes.getStatus())) {
-			return new ResponseEntity<>(ApiResponse.success(apiRes.getData(), messages, HttpStatus.CREATED),
-					HttpStatus.CREATED);
-		} else if (CommonResponseCodes.WARNING.equalsIgnoreCase(apiRes.getStatus())) {
-			return new ResponseEntity<>(ApiResponse.warning(apiRes.getData(), messages, HttpStatus.OK), HttpStatus.OK);
-		} else if (CommonResponseCodes.ERROR.equalsIgnoreCase(apiRes.getStatus())) {
-			return new ResponseEntity<>(ApiResponse.error(apiRes.getMessages(), HttpStatus.INTERNAL_SERVER_ERROR),
-					HttpStatus.INTERNAL_SERVER_ERROR);
-		} else {
-			return new ResponseEntity<>(ApiResponse.empty(), HttpStatusCode.valueOf(200));
-		}
-	}
+	
 
 	private Jws<Claims> validateAdminToken(String authorizationHeader) {
 		// Extract the token by removing the "Bearer " prefix (first 7 characters)
@@ -358,15 +287,16 @@ public class ShreeVaniAdminController {
 		return infra.getJwtUtil().validateToken(authorizationHeader);
 	}
 
-	    @Observed
-    @PutMapping(value = "/user/changeExpiredPassword", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<String>> changeExpiredPassword(@RequestBody ExpiredPasswordChangeRequest details) {
-        return updateExpiredPassword(details);
-    }
+	@Observed
+	@PutMapping(value = "/user/changeExpiredPassword", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<ApiResponse<String>> changeExpiredPassword(
+			@RequestBody ExpiredPasswordChangeRequest details) {
+		return updateExpiredPassword(details);
+	}
 
-    private ResponseEntity<ApiResponse<String>> updateExpiredPassword(ExpiredPasswordChangeRequest details) {
+	private ResponseEntity<ApiResponse<String>> updateExpiredPassword(ExpiredPasswordChangeRequest details) {
 		ApiResponse<AdminUserValue> apiRes = new ApiResponse<>();
-        List<String> messages = new ArrayList<>();
+		List<String> messages = new ArrayList<>();
 		Errors errors = new BeanPropertyBindingResult(details, "expiredPassword");
 
 		adminValidatorBundle.expiredPasswordValidator.validate(details, errors);
@@ -389,253 +319,235 @@ public class ShreeVaniAdminController {
 			return new ResponseEntity<>(ApiResponse.error(apiRes.getMessages(), HttpStatus.BAD_REQUEST),
 					HttpStatus.BAD_REQUEST);
 		}
-        try {
-            AdminUserValue user = adminServiceBundle.adminService.changeExpiredPassword(details);
-            try {
-                if (StringUtils.hasText(user.getEmail())) {
-                    String name = ((user.getName() == null ? "" : user.getName()) + " " + (user.getSurname() == null ? "" : user.getSurname())).trim();
-                    adminServiceBundle.emailService.sendPasswordChangedEmail(user.getEmail(), name.isBlank() ? "User" : name, user.getUsername());
-                }
-            } catch (Exception ex) {
-                log.error("Password changed but notification failed", ex);
-            }
-            messages.add("Password changed successfully.");
-            return ResponseEntity.ok(ApiResponse.success("Password changed successfully.", messages, HttpStatus.OK));
-        } catch (IllegalArgumentException ex) {
-            messages.add(ex.getMessage());
-            return ResponseEntity.badRequest().body(ApiResponse.error(messages, HttpStatus.BAD_REQUEST));
-        } catch (Exception ex) {
-            log.error("Password change failed", ex);
-            messages.add("Unable to change password. Please try again.");
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error(messages, HttpStatus.INTERNAL_SERVER_ERROR));
-        }
-    }
+		try {
+			AdminUserValue user = adminServiceBundle.adminService.changeExpiredPassword(details);
+			try {
+				if (StringUtils.hasText(user.getEmail())) {
+					String name = ((user.getName() == null ? "" : user.getName()) + " "
+							+ (user.getSurname() == null ? "" : user.getSurname())).trim();
+					adminServiceBundle.emailService.sendPasswordChangedEmail(user.getEmail(),
+							name.isBlank() ? "User" : name, user.getUsername());
+				}
+			} catch (Exception ex) {
+				log.error("Password changed but notification failed", ex);
+			}
+			messages.add("Password changed successfully.");
+			return ResponseEntity.ok(ApiResponse.success("Password changed successfully.", messages, HttpStatus.OK));
+		} catch (IllegalArgumentException ex) {
+			messages.add(ex.getMessage());
+			return ResponseEntity.badRequest().body(ApiResponse.error(messages, HttpStatus.BAD_REQUEST));
+		} catch (Exception ex) {
+			log.error("Password change failed", ex);
+			messages.add("Unable to change password. Please try again.");
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(ApiResponse.error(messages, HttpStatus.INTERNAL_SERVER_ERROR));
+		}
+	}
 
-	 @Observed
-    @Tag(
-        name = "folder-management",
-        description = "Operations about folder management"
-    )
-    @PostMapping(
-        value = "/folders",
-        produces = MediaType.APPLICATION_JSON_VALUE
-    )
-    public ResponseEntity<ApiResponse<FolderDetails>> createFolder(
-            @RequestBody FolderDetails folderDetails,
-            Principal principal) {
+	@Observed
+	@Tag(name = "folder-management", description = "Operations about folder management")
+	@PostMapping(value = "/folders", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<ApiResponse<FolderDetails>> createFolder(
+			@RequestBody FolderDetails folderDetails,
+			Principal principal) {
 
-        log.info("FileManagementController createFolder invoked");
+		log.info("FileManagementController createFolder invoked");
 
-        ApiResponse<FolderDetails> apiRes = new ApiResponse<>();
+		ApiResponse<FolderDetails> apiRes = new ApiResponse<>();
 
-        List<String> messages = new ArrayList<>();
+		List<String> messages = new ArrayList<>();
 
-        Errors errors = new BeanPropertyBindingResult(
-                folderDetails, "folderDetails");
+		Errors errors = new BeanPropertyBindingResult(
+				folderDetails, "folderDetails");
 
-        folderDetails.setFolderId(null);
+		folderDetails.setFolderId(null);
 
-        adminValidatorBundle.foldersValidator.validate(
-                folderDetails, errors);
+		adminValidatorBundle.foldersValidator.validate(
+				folderDetails, errors);
 
-        if (errors.hasErrors()) {
+		if (errors.hasErrors()) {
 
-            List<String> errorMessages = errors.getAllErrors()
-                    .stream()
-                    .map(error -> {
+			List<String> errorMessages = errors.getAllErrors()
+					.stream()
+					.map(error -> {
 
-                        if (error instanceof FieldError fieldError) {
+						if (error instanceof FieldError fieldError) {
 
-                            return fieldError.getField()
-                                    + ": "
-                                    + fieldError.getDefaultMessage();
-                        }
+							return fieldError.getField()
+									+ ": "
+									+ fieldError.getDefaultMessage();
+						}
 
-                        return error.getObjectName()
-                                + ": "
-                                + error.getDefaultMessage();
+						return error.getObjectName()
+								+ ": "
+								+ error.getDefaultMessage();
 
-                    }).toList();
+					}).toList();
 
-            messages.addAll(errorMessages);
+			messages.addAll(errorMessages);
 
-            return ResponseEntity.badRequest()
-                    .body(ApiResponse.error(
-                            messages,
-                            HttpStatus.BAD_REQUEST));
-        }
+			return ResponseEntity.badRequest()
+					.body(ApiResponse.error(
+							messages,
+							HttpStatus.BAD_REQUEST));
+		}
 
-        try {
+		try {
 
-            FolderDetails response =
-                    adminServiceBundle.fileManagementService
-                            .createFolder(
-                                    folderDetails,
-                                    principal.getName());
+			FolderDetails response = adminServiceBundle.fileManagementService
+					.createFolder(
+							folderDetails,
+							principal.getName());
 
-            if (response != null) {
+			if (response != null) {
 
-                apiRes.setData(response);
+				apiRes.setData(response);
 
-                apiRes.setStatus(CommonResponseCodes.SUCCESS);
+				apiRes.setStatus(CommonResponseCodes.SUCCESS);
 
-                messages.add("Folder created successfully.");
+				messages.add("Folder created successfully.");
 
-            } else {
+			} else {
 
-                apiRes.setStatus(CommonResponseCodes.WARNING);
+				apiRes.setStatus(CommonResponseCodes.WARNING);
 
-                messages.add("Unable to create folder.");
-            }
+				messages.add("Unable to create folder.");
+			}
 
-        } catch (IllegalArgumentException ex) {
+		} catch (IllegalArgumentException ex) {
 
-            messages.add(ex.getMessage());
+			messages.add(ex.getMessage());
 
-            return ResponseEntity.badRequest()
-                    .body(ApiResponse.error(
-                            messages,
-                            HttpStatus.BAD_REQUEST));
+			return ResponseEntity.badRequest()
+					.body(ApiResponse.error(
+							messages,
+							HttpStatus.BAD_REQUEST));
 
-        } catch (Exception ex) {
+		} catch (Exception ex) {
 
-            log.error(
-                    "FileManagementController createFolder error",
-                    ex);
+			log.error(
+					"FileManagementController createFolder error",
+					ex);
 
-            messages.add("Unable to process create folder request.");
+			messages.add("Unable to process create folder request.");
 
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(
-                            messages,
-                            HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+			return ResponseEntity
+					.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(ApiResponse.error(
+							messages,
+							HttpStatus.INTERNAL_SERVER_ERROR));
+		}
 
-        if (CommonResponseCodes.SUCCESS.equalsIgnoreCase(
-                apiRes.getStatus())) {
+		if (CommonResponseCodes.SUCCESS.equalsIgnoreCase(
+				apiRes.getStatus())) {
 
-            return new ResponseEntity<>(
-                    ApiResponse.success(
-                            apiRes.getData(),
-                            messages,
-                            HttpStatus.OK),
-                    HttpStatus.OK);
+			return new ResponseEntity<>(
+					ApiResponse.success(
+							apiRes.getData(),
+							messages,
+							HttpStatus.OK),
+					HttpStatus.OK);
 
-        } else if (CommonResponseCodes.WARNING.equalsIgnoreCase(
-                apiRes.getStatus())) {
+		} else if (CommonResponseCodes.WARNING.equalsIgnoreCase(
+				apiRes.getStatus())) {
 
-            return new ResponseEntity<>(
-                    ApiResponse.warning(
-                            apiRes.getData(),
-                            messages,
-                            HttpStatus.OK),
-                    HttpStatus.OK);
-        }
+			return new ResponseEntity<>(
+					ApiResponse.warning(
+							apiRes.getData(),
+							messages,
+							HttpStatus.OK),
+					HttpStatus.OK);
+		}
 
-        return new ResponseEntity<>(
-                ApiResponse.empty(),
-                HttpStatus.OK);
-    }
+		return new ResponseEntity<>(
+				ApiResponse.empty(),
+				HttpStatus.OK);
+	}
 
-    @Observed
-    @Tag(
-        name = "folder-management",
-        description = "Operations about folder management"
-    )
-    @GetMapping(
-        value = "/tree",
-        produces = MediaType.APPLICATION_JSON_VALUE
-    )
-    public ResponseEntity<ApiResponse<List<FolderDetails>>>
-            getAllFolders() {
+	@Observed
+	@Tag(name = "folder-management", description = "Operations about folder management")
+	@GetMapping(value = "/tree", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<ApiResponse<List<FolderDetails>>> getAllFolders() {
 
-        log.info("FileManagementController getAllFolders invoked");
+		log.info("FileManagementController getAllFolders invoked");
 
-        List<String> messages = new ArrayList<>();
+		List<String> messages = new ArrayList<>();
 
-        try {
+		try {
 
-            List<FolderDetails> folders =
-                    adminServiceBundle.fileManagementService
-                            .getAllFolders();
+			List<FolderDetails> folders = adminServiceBundle.fileManagementService
+					.getAllFolders();
 
-            return ResponseEntity.ok(
-                    ApiResponse.success(
-                            folders,
-                            messages,
-                            HttpStatus.OK));
+			return ResponseEntity.ok(
+					ApiResponse.success(
+							folders,
+							messages,
+							HttpStatus.OK));
 
-        } catch (Exception ex) {
+		} catch (Exception ex) {
 
-            log.error(
-                    "FileManagementController getAllFolders error",
-                    ex);
+			log.error(
+					"FileManagementController getAllFolders error",
+					ex);
 
-            messages.add("Unable to retrieve folder details.");
+			messages.add("Unable to retrieve folder details.");
 
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(
-                            messages,
-                            HttpStatus.INTERNAL_SERVER_ERROR));
-        }
-    }
+			return ResponseEntity
+					.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(ApiResponse.error(
+							messages,
+							HttpStatus.INTERNAL_SERVER_ERROR));
+		}
+	}
 
-    @Observed
-    @Tag(
-        name = "file-management",
-        description = "Operations about file and folder management"
-    )
-    @GetMapping(
-        value = "/contents",
-        produces = MediaType.APPLICATION_JSON_VALUE
-    )
-    public ResponseEntity<ApiResponse<FolderContentDetails>>
-            getFolderContents(
-                    @RequestParam(required = false) Long folderId) {
+	@Observed
+	@Tag(name = "file-management", description = "Operations about file and folder management")
+	@GetMapping(value = "/contents", produces = MediaType.APPLICATION_JSON_VALUE)
+	public ResponseEntity<ApiResponse<FolderContentDetails>> getFolderContents(
+			@RequestParam(required = false) Long folderId) {
 
-        log.info(
-                "FileManagementController getFolderContents {}",
-                folderId);
+		log.info(
+				"FileManagementController getFolderContents {}",
+				folderId);
 
-        List<String> messages = new ArrayList<>();
+		List<String> messages = new ArrayList<>();
 
-        try {
+		try {
 
-            FolderContentDetails details =
-                    adminServiceBundle.fileManagementService
-                            .getFolderContents(folderId);
+			FolderContentDetails details = adminServiceBundle.fileManagementService
+					.getFolderContents(folderId);
 
-            return ResponseEntity.ok(
-                    ApiResponse.success(
-                            details,
-                            messages,
-                            HttpStatus.OK));
+			return ResponseEntity.ok(
+					ApiResponse.success(
+							details,
+							messages,
+							HttpStatus.OK));
 
-        } catch (IllegalArgumentException ex) {
+		} catch (IllegalArgumentException ex) {
 
-            messages.add(ex.getMessage());
+			messages.add(ex.getMessage());
 
-            return ResponseEntity
-                    .status(HttpStatus.NOT_FOUND)
-                    .body(ApiResponse.error(
-                            messages,
-                            HttpStatus.NOT_FOUND));
+			return ResponseEntity
+					.status(HttpStatus.NOT_FOUND)
+					.body(ApiResponse.error(
+							messages,
+							HttpStatus.NOT_FOUND));
 
-        } catch (Exception ex) {
+		} catch (Exception ex) {
 
-            log.error(
-                    "FileManagementController getFolderContents error",
-                    ex);
+			log.error(
+					"FileManagementController getFolderContents error",
+					ex);
 
-            messages.add("Unable to retrieve folder contents.");
+			messages.add("Unable to retrieve folder contents.");
 
-            return ResponseEntity
-                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(
-                            messages,
-                            HttpStatus.INTERNAL_SERVER_ERROR));
-        }
-    }
+			return ResponseEntity
+					.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(ApiResponse.error(
+							messages,
+							HttpStatus.INTERNAL_SERVER_ERROR));
+		}
+	}
+
+
 }

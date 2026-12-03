@@ -178,4 +178,14 @@ CREATE TABLE [Banners](
 )
 GO
 
-
+USE [CinematographyDB];
+GO
+IF COL_LENGTH('dbo.Banners','file_name') IS NULL ALTER TABLE dbo.Banners ADD file_name varchar(255) NULL;
+IF COL_LENGTH('dbo.Banners','file_path') IS NULL ALTER TABLE dbo.Banners ADD file_path varchar(1000) NULL;
+IF COL_LENGTH('dbo.Banners','file_size') IS NULL ALTER TABLE dbo.Banners ADD file_size bigint NULL;
+IF COL_LENGTH('dbo.Banners','content_type') IS NULL ALTER TABLE dbo.Banners ADD content_type varchar(100) NULL;
+GO
+-- Back up first. Run migration separately if legacy image records exist.
+IF OBJECT_ID('dbo.Banner_Images','U') IS NOT NULL
+EXEC(N';WITH I AS (SELECT *, ROW_NUMBER() OVER(PARTITION BY banner_id ORDER BY image_id DESC) rn FROM dbo.Banner_Images WHERE status=1) UPDATE B SET file_name=I.file_name,file_path=I.file_path,file_size=I.file_size,content_type=I.content_type FROM dbo.Banners B JOIN I ON B.banner_id=I.banner_id WHERE B.banner_type=''IMAGE'' AND I.rn=1 AND B.file_path IS NULL');
+GO

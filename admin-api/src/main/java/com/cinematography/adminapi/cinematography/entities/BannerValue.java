@@ -49,6 +49,15 @@ public class BannerValue extends AuditValue {
         @Column(name = "text_color", length = 7)
         private String textColor;
 
+        @Column(name = "file_name", length = 255)
+        private String fileName;
+        @Column(name = "file_path", length = 1000)
+        private String filePath;
+        @Column(name = "file_size")
+        private Long fileSize;
+        @Column(name = "content_type", length = 100)
+        private String contentType;
+
         @Column(name = "starts_at")
         private LocalDateTime startsAt;
 
