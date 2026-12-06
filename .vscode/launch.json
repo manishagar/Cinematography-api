@@ -1,0 +1,68 @@
+{
+    "configurations": [
+        {
+            "type": "java",
+            "name": "SecurityKeyGenerator",
+            "request": "launch",
+            "mainClass": "com.cinematography.adminapi.cinematography.util.SecurityKeyGenerator",
+            "projectName": "admin-api"
+        },
+        {
+            "type": "java",
+            "name": "SaltGenerator",
+            "request": "launch",
+            "mainClass": "com.cinematography.adminapi.cinematography.util.SaltGenerator",
+            "projectName": "admin-api"
+        },
+        {
+            "type": "java",
+            "name": "JwtSecretConverter",
+            "request": "launch",
+            "mainClass": "com.cinematography.adminapi.cinematography.util.JwtSecretConverter",
+            "projectName": "admin-api"
+        },
+        {
+            "type": "java",
+            "name": "PasswordUtil",
+            "request": "launch",
+            "mainClass": "com.cinematography.adminapi.cinematography.util.PasswordUtil",
+            "projectName": "admin-api"
+        },
+        {
+            "type": "java",
+            "name": "Spring Boot-ServiceRegistryApplication<service-registry>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.cinematography.registry.ServiceRegistryApplication",
+            "projectName": "service-registry",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env",
+            "noDebug": false,
+            "__progressId": "6a72caee-fa18-49f2-962c-47babee9aba1",
+            "__origin": "internal"
+        },
+        {
+            "type": "java",
+            "name": "Spring Boot-AdminApiApplication<admin-api>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.cinematography.adminapi.AdminApiApplication",
+            "projectName": "admin-api",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env",
+            "noDebug": false,
+            "__progressId": "e4858e68-424d-423e-9a99-1c6add87c179",
+            "__origin": "internal"
+        },
+        {
+            "type": "java",
+            "name": "Spring Boot-TranslationApiApplication<translation-api>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.cinematography.translationapi.TranslationApiApplication",
+            "projectName": "translation-api",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}
