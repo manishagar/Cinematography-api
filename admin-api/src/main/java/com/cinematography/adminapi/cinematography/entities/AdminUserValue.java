@@ -3,6 +3,7 @@ package com.cinematography.adminapi.cinematography.entities;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Data
 @Builder
@@ -16,8 +17,10 @@ public class AdminUserValue {
 	@SequenceGenerator(name = "user_id_seq", sequenceName = "user_id_seq", allocationSize = 1, initialValue = 1)
 	@Column(name = "user_id", unique = true)
 	private Long userId;
-	@Column(name = "username", columnDefinition = "varchar(20)")
+	@Column(name = "username", columnDefinition = "varchar(50)")
 	private String username;
+	@JsonIgnore
+	@ToString.Exclude
 	@Column(name = "password", columnDefinition = "varchar(50)")
 	private String password;
 	@Column(name = "name", columnDefinition = "varchar(20)")
@@ -52,8 +55,14 @@ public class AdminUserValue {
 	private String country;
 	@Column(name = "zip_code", columnDefinition = "varchar(20)")
 	private String zipCode;
-	@Column(name = "hash", columnDefinition = "varchar(50)")
+	@Column(name = "role_id", nullable = false)
+	private Long roleId;
+	@JsonIgnore
+	@ToString.Exclude
+	@Column(name = "hash", columnDefinition = "varchar(128)")
 	private String hash;
+	@JsonIgnore
+	@ToString.Exclude
 	@Column(name = "salt", columnDefinition = "varchar(100)")
 	private String salt;
 	@Column(name = "logout_dt")
@@ -77,4 +86,29 @@ public class AdminUserValue {
 	@Builder.Default
 	@Column(name = "expiry_email_sent", nullable = false)
 	private boolean expiryEmailSent = false;
+
+	@Builder.Default
+	@Column(name = "email_verified", nullable = false)
+	private boolean emailVerified = false;
+
+	@Builder.Default
+	@Column(name = "mobile_verified", nullable = false)
+	private boolean mobileVerified = false;
+
+	@Column(name = "email_verified_at")
+	private LocalDateTime emailVerifiedAt;
+
+	@Column(name = "mobile_verified_at")
+	private LocalDateTime mobileVerifiedAt;
+
+	@Builder.Default
+	@Column(name = "otp_login_enabled", nullable = false)
+	private boolean otpLoginEnabled = false;
+
+	@Builder.Default
+	@Column(name = "password_login_enabled", nullable = false)
+	private boolean passwordLoginEnabled = true;
+
+	@Column(name = "last_login_method", length = 20)
+	private String lastLoginMethod;
 }

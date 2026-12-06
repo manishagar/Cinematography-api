@@ -2,6 +2,7 @@ package com.cinematography.gateway.filter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -21,6 +22,13 @@ public class RouteValidator {
 
     public static final String EXPIRED_PASSWORD_PATH =
             "/admin/users/admin/user/changeExpiredPassword";
+
+    private static final String OTP_BASE_PATH = "/admin/users/admin/otp";
+
+    private static final Set<String> OTP_PUBLIC_ENDPOINTS = Set.of(
+            OTP_BASE_PATH + "/send",
+            OTP_BASE_PATH + "/verify",
+            OTP_BASE_PATH + "/resend");
 
     // Public Banner endpoints
 
@@ -111,12 +119,23 @@ public class RouteValidator {
     }
 
     // =====================================================
+    // Public OTP authentication requests
+    // =====================================================
+
+    public boolean isOtpAuthenticationRequest(ServerHttpRequest request) {
+        return HttpMethod.POST.equals(request.getMethod())
+                && OTP_PUBLIC_ENDPOINTS.contains(request.getURI().getRawPath());
+    }
+
+    // =====================================================
     // Admin secured path
     // =====================================================
 
     public boolean isSecuredAdminRequest(String path) {
 
-        if (EXPIRED_PASSWORD_PATH.equals(path)) {
+        if (EXPIRED_PASSWORD_PATH.equals(path)
+                || OTP_BASE_PATH.equals(path)
+                || path.startsWith(OTP_BASE_PATH + "/")) {
             return true;
         }
 
@@ -136,7 +155,8 @@ public class RouteValidator {
 
         // Allow public expired-password requests
 
-        if (isExpiredPasswordRequest(request)) {
+        if (isExpiredPasswordRequest(request)
+                || isOtpAuthenticationRequest(request)) {
             return false;
         }
 
@@ -178,7 +198,8 @@ public class RouteValidator {
             ServerHttpRequest request) {
 
         if (isExpiredPasswordRequest(request)
-                || isPublicBannerRequest(request)) {
+                || isPublicBannerRequest(request)
+                || isOtpAuthenticationRequest(request)) {
 
             return false;
         }

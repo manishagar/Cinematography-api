@@ -500,24 +500,11 @@
       </properties>
     </profile>
 
-    <profile>
-      <id>qa</id>
-      <properties>
-        <spring.profiles.active>qa</spring.profiles.active>
-      </properties>
-    </profile>
 
     <profile>
-      <id>pp</id>
+      <id>pr</id>
       <properties>
-        <spring.profiles.active>pp</spring.profiles.active>
-      </properties>
-    </profile>
-
-    <profile>
-      <id>pd</id>
-      <properties>
-        <spring.profiles.active>pd</spring.profiles.active>
+        <spring.profiles.active>pr</spring.profiles.active>
       </properties>
     </profile>
   </profiles>

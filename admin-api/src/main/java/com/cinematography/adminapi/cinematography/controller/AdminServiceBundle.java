@@ -6,9 +6,12 @@ import com.cinematography.adminapi.cinematography.service.AdminService;
 import com.cinematography.adminapi.cinematography.service.BannerDetailsService;
 import com.cinematography.adminapi.cinematography.service.EmailService;
 import com.cinematography.adminapi.cinematography.service.FileManagementService;
+import com.cinematography.adminapi.cinematography.service.OtpAuthenticationService;
 import com.cinematography.cust.service.JwtService;
 
 import lombok.RequiredArgsConstructor;
+
+import com.cinematography.adminapi.cinematography.service.OtpRateLimitService;
 
 @Component
 @RequiredArgsConstructor
@@ -21,7 +24,11 @@ public class AdminServiceBundle {
     public final EmailService emailService;
 
     public final FileManagementService fileManagementService;
-    
+
     public final BannerDetailsService bannerDetailsService;
+
+    public final OtpAuthenticationService otpAuthenticationService;
+    
+    public final OtpRateLimitService otpRateLimitService;
 
 }

@@ -7,12 +7,13 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class EmailService {
+
     private final JavaMailSender mailSender;
     private final String fromEmail;
 
     public EmailService(
             JavaMailSender mailSender,
-            @Value ("${app.mail.from}") String fromEmail) {
+            @Value("${app.mail.from}") String fromEmail) {
 
         this.mailSender = mailSender;
         this.fromEmail = fromEmail;
@@ -23,7 +24,8 @@ public class EmailService {
             String name,
             String username) {
 
-        String subject = "Shree Vani - Password Changed Successfully";
+        String subject =
+                "Shree Vani - Password Changed Successfully";
 
         String message = """
                 Dear %s,
@@ -32,7 +34,6 @@ public class EmailService {
                 has been changed successfully.
 
                 Username: %s
-                Password: %s
 
                 If you made this change, no further
                 action is required.
@@ -43,6 +44,44 @@ public class EmailService {
                 Regards,
                 Shree Vani Team
                 """.formatted(name, username);
+
+        sendEmail(email, subject, message);
+    }
+
+    public void sendLoginOtpEmail(
+            String email,
+            String name,
+            String otp,
+            int expiryMinutes) {
+
+        String subject =
+                "Shree Vani - Login Verification Code";
+
+        String message = """
+                Dear %s,
+
+                Your One-Time Password (OTP) is:
+
+                %s
+
+                This OTP is valid for %d minutes.
+
+                Do not share this OTP with anyone.
+
+                If you did not request this OTP,
+                please ignore this email.
+
+                Regards,
+                Shree Vani Team
+                """.formatted(name, otp, expiryMinutes);
+
+        sendEmail(email, subject, message);
+    }
+
+    private void sendEmail(
+            String email,
+            String subject,
+            String message) {
 
         SimpleMailMessage mail = new SimpleMailMessage();
 

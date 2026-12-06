@@ -45,7 +45,7 @@ spring:
 
 banner:
   upload:
-    directory: 'D:/dev/uploads/banners'
+    directory: 'D:/dev/uploads'
     max-file-size: 10MB
 
 app:

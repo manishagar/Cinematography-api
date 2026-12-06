@@ -33,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 import com.cinematography.core.constants.CommonResponseCodes;
+import com.cinematography.gateway.util.TrustedClientIpResolver;
 
 @Slf4j
 @Service
@@ -41,6 +42,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
     private final JwtUtil jwtUtil;
     private final ObservationRegistry observationRegistry;
     private final RouteValidator routeValidator;
+    private final TrustedClientIpResolver trustedClientIpResolver;
 
     private static final String TRACE_ID_HEADER = "X-Trace-Id";
     private static final String SPAN_ID_HEADER = "X-Span-Id";
@@ -83,8 +85,36 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         String issuerName = JwtUtil.getIssuer(serverHttpRequest);
         log.debug("Resolved issuerName={}", issuerName);
 
+        // Resolve the trusted client IP only for OTP authentication requests.
+        String clientIp = null;
+        if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest)) {
+            try {
+                clientIp = trustedClientIpResolver.resolveClientIp(serverHttpRequest);
+            } catch (IllegalArgumentException | IllegalStateException exception) {
+                log.warn("Unable to resolve trusted OTP client IP");
+                messages.add("OTP authentication is unavailable.");
+                apiResponse.setMessages(messages);
+                apiResponse.setStatus(CommonResponseCodes.ERROR);
+                apiResponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE.value());
+                mutatedExchange.getResponse().getHeaders().setCacheControl("no-store");
+                return onError(mutatedExchange, HttpStatus.SERVICE_UNAVAILABLE, apiResponse);
+            }
+        }
+        final String resolvedClientIp = clientIp;
+
         ServerHttpRequest modifiedRequest = serverHttpRequest.mutate()
-                .header("X-Issuer-Name", issuerName)
+                .headers(headers -> {
+                    headers.remove("X-Issuer-Name");
+                    if (StringUtils.hasText(issuerName)) {
+                        headers.set("X-Issuer-Name", issuerName);
+                    }
+
+                    // Never forward a client-supplied X-Client-IP header.
+                    headers.remove(TrustedClientIpResolver.CLIENT_IP_HEADER);
+                    if (StringUtils.hasText(resolvedClientIp)) {
+                        headers.set(TrustedClientIpResolver.CLIENT_IP_HEADER, resolvedClientIp);
+                    }
+                })
                 .build();
 
         ServerWebExchange finalExchange = mutatedExchange.mutate()
@@ -97,6 +127,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         if (!isAdminSecured && !isSecured) {
             if (routeValidator.isExpiredPasswordRequest(serverHttpRequest)) {
                 log.debug("Forwarding expired-password request for current-password verification");
+            }
+            if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest)) {
+                log.debug("Forwarding OTP authentication request");
             }
             return handlePublic(finalExchange, chain);
         }
@@ -290,9 +323,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
             ServerWebExchange exchange) {
 
         // ✅ Validate issuer vs request domain
-        if (StringUtils.hasText(issuerName)
-                && StringUtils.hasText(issuer)
-                && !issuerName.equalsIgnoreCase(issuer)) {
+        if (!StringUtils.hasText(issuerName)
+                || !StringUtils.hasText(issuer)
+                || !issuerName.equalsIgnoreCase(issuer)) {
 
             // ✅ CLEAR previous messages (IMPORTANT)
             messages.clear();
@@ -307,7 +340,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
 
             // ✅ Security‑relevant client error → WARN (correct)
             log.warn(
-                    "Issuer domain mismatch: expected={}, actual={}, method={}, path={}",
+                    "Issuer validation failed: expected={}, actual={}, method={}, path={}",
                     issuerName,
                     issuer,
                     exchange.getRequest().getMethod(),

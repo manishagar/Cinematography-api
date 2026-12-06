@@ -129,9 +129,9 @@ public class ShreeVaniAdminController {
 		ApiResponse<String> apiRes = new ApiResponse<>();
 		List<String> messages = new ArrayList<>();
 		try {
-			if (StringUtils.hasText(authorization)) {
+			if (!StringUtils.hasText(authorization)) {
 				apiRes.setStatus(CommonResponseCodes.WARNING);
-				messages.add("Invalid username or user not found.");
+				messages.add("Authorization token is required.");
 				apiRes.setMessages(messages);
 				return new ResponseEntity<>(ApiResponse.warning(null, messages, HttpStatus.OK), HttpStatus.OK);
 			} else {
@@ -179,7 +179,7 @@ public class ShreeVaniAdminController {
 	public ResponseEntity<ApiResponse<AdminUserValue>> changePassword(
 			@RequestBody @NonNull ChangePasswordDetails passwordDetails) {
 
-		log.info("AdminController changePassword {}", passwordDetails);
+		log.info("AdminController changePassword invoked");
 
 		ApiResponse<AdminUserValue> apiRes = new ApiResponse<>();
 		List<String> messages = new ArrayList<>();
@@ -274,8 +274,6 @@ public class ShreeVaniAdminController {
 			return new ResponseEntity<>(ApiResponse.empty(), HttpStatusCode.valueOf(200));
 		}
 	}
-
-	
 
 	private Jws<Claims> validateAdminToken(String authorizationHeader) {
 		// Extract the token by removing the "Bearer " prefix (first 7 characters)
@@ -548,6 +546,5 @@ public class ShreeVaniAdminController {
 							HttpStatus.INTERNAL_SERVER_ERROR));
 		}
 	}
-
 
 }
