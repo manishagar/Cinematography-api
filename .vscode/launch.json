@@ -35,6 +35,7 @@
             "cwd": "${workspaceFolder}",
             "mainClass": "com.cinematography.registry.ServiceRegistryApplication",
             "projectName": "service-registry",
+            "vmArgs": "-Xms128m -Xmx768m -XX:ActiveProcessorCount=2",
             "args": "",
             "envFile": "${workspaceFolder}/.env",
             "noDebug": false,
@@ -48,6 +49,7 @@
             "cwd": "${workspaceFolder}",
             "mainClass": "com.cinematography.adminapi.AdminApiApplication",
             "projectName": "admin-api",
+            "vmArgs": "-Xms128m -Xmx768m -XX:ActiveProcessorCount=2",
             "args": "",
             "envFile": "${workspaceFolder}/.env",
             "noDebug": false,
@@ -62,7 +64,19 @@
             "mainClass": "com.cinematography.translationapi.TranslationApiApplication",
             "projectName": "translation-api",
             "args": "",
-            "envFile": "${workspaceFolder}/.env"
+            "envFile": "${workspaceFolder}/.env",
+            "vmArgs": "-Xms128m -Xmx768m -XX:ActiveProcessorCount=2"
+        },
+        {
+            "type": "java",
+            "name": "Spring Boot-ApiGatewayApplication<api-gateway>",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "mainClass": "com.cinematography.gateway.ApiGatewayApplication",
+            "projectName": "api-gateway",
+            "args": "",
+            "envFile": "${workspaceFolder}/.env",
+            "vmArgs": "-Xms128m -Xmx768m -XX:ActiveProcessorCount=2"
         }
     ]
 }
