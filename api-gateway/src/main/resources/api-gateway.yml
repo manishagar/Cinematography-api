@@ -79,7 +79,7 @@ cinematography:
 # External GUI access configuration
 api:
   gui:
-    baseUrlUI: "${GUI_ALLOWED_ORIGINS}"
+    baseUrlUI: "https://desktop-s31r7k7,https://192.168.0.105"
     # Allowed UI origins for browser-based access
 
 # Application observability: health, metrics, and distributed tracing
@@ -112,7 +112,7 @@ management:
 # Centralized logging configuration with trace correlation support
 logging:
   file:
-    name: /opt/cinematography/logs/api-gateway.log
+    name: ${LOG_DIR:./logs}/${spring.application.name}.log
 
   logback:
     rollingpolicy:

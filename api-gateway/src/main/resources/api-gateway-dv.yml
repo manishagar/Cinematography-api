@@ -1,6 +1,7 @@
 # Server networking, TLS termination, and embedded container configuration
 server:
-  forward-headers-strategy: none  # Use the actual transport peer for client IP checks
+  address: 127.0.0.1
+  forward-headers-strategy: none
   port: 8443  # HTTPS listener port for the service
 
   ssl:
@@ -25,7 +26,7 @@ eureka:
   instance:
     hostname: localhost
     prefer-ip-address: true
-    ip-address: 192.168.0.104
+    ip-address: 192.168.0.105
     securePortEnabled: true
     nonSecurePortEnabled: false
     # Instance identity and secure registration settings

@@ -6,8 +6,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
+    username: manishag2006
+    password: cljuqytnnnfnizrz
     properties:
       mail:
         smtp:
@@ -95,17 +95,10 @@ http:
     evict-idle-minutes: 1
     # Prevent connection exhaustion and latency spikes
 
-# File upload configuration for contract storage
-file:
-  upload:
-    base-dir: ${FILE_UPLOAD_BASE_DIR}
-    max-file-size: 10MB
-    # File system limits and storage location
-
 # Centralized logging with trace and span correlation
 logging:
   file:
-    name: /opt/cinematography/logs/admin-api.log
+    name: ${LOG_DIR:./logs}/${spring.application.name}.log
     max-size: 10MB
     max-history: 10
     # Log rotation strategy for disk protection

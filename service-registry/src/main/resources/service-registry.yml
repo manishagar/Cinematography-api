@@ -1,7 +1,7 @@
 # Core Spring Boot configuration and runtime behavior
 spring:
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dv}  # Active runtime profile (dv | qa | pp | pd)
+    active: dv  # Active runtime profile (dv | qa | pp | pd)
 
     freemarker:
      settings:
@@ -49,7 +49,7 @@ management:
 # Centralized logging configuration with trace correlation support
 logging:
   file:
-    name: /opt/cinematography/logs/service-registry.log
+    name: ${LOG_DIR:./logs}/${spring.application.name}.log
     # Centralized log file per service instance
 
   logback:
@@ -72,8 +72,3 @@ logging:
       parentSpanId=%X{parentSpanId}]
       %m%n
     # Structured logging pattern for distributed trace correlation
-
-# Give peer replication requests more time to complete under load.
-eureka:
-  server:
-    peer-node-read-timeout-ms: 10000

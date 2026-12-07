@@ -1,5 +1,7 @@
 # Server networking, TLS termination, and embedded container configuration
 server:
+  address: 127.0.0.1
+  forward-headers-strategy: none
   port: 8081  # HTTPS listener port for the service
 
   ssl:
@@ -47,7 +49,7 @@ microservice:
     otp:
 
       # Global OTP authentication switch
-      enabled: false
+      enabled: true
 
       # Number of OTP digits
       length: 6
@@ -65,10 +67,12 @@ microservice:
       email-enabled: true
       # Disable mobile OTP until SMS integration
       mobile-enabled: false
-      allowed-role-ids: []
-      jwt-issuer: localhost
+      allowed-role-ids:
+        - 1
+      jwt-issuer: desktop-s31r7k7
       # Separate HMAC-SHA256 secret key
       secret-key: iWRpsE6ftMUrDQeVHpaUUvAvhQtxOKIvN5sogh5M8ls=
+      trusted-gateway-addresses: "127.0.0.1,::1,0:0:0:0:0:0:0:1"
       rate-limit:
         ip-send-max-requests: 20
         ip-send-window-seconds: 3600
@@ -91,7 +95,7 @@ eureka:
   instance:
     hostname: localhost
     prefer-ip-address: true
-    ip-address: 192.168.0.104
+    ip-address: 192.168.0.105
     securePortEnabled: true
     nonSecurePortEnabled: false
     # Instance identity and secure registration settings

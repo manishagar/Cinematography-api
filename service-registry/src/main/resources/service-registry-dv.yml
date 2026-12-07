@@ -1,0 +1,27 @@
+server:
+  address: 127.0.0.1
+  forward-headers-strategy: none
+  port: 8761  # HTTP listener port for Eureka dashboard and registry API
+
+# Service discovery server configuration
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+    ip-address: 192.168.0.105
+    securePortEnabled: true
+    nonSecurePortEnabled: false
+    # Registry instance identity
+
+  client:
+    register-with-eureka: false
+    fetch-registry: false
+    # Disabled because this application is the Eureka server itself
+
+    serviceUrl:
+      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+      # Self-referencing registry endpoint
+
+  server:
+    enable-self-preservation: false
+    # Disabled to immediately evict unhealthy instances in non-production environments
