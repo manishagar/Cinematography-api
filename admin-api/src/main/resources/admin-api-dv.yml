@@ -95,7 +95,7 @@ eureka:
   instance:
     hostname: localhost
     prefer-ip-address: true
-    ip-address: 192.168.0.105
+    ip-address: 127.0.0.1
     securePortEnabled: true
     nonSecurePortEnabled: false
     # Instance identity and secure registration settings

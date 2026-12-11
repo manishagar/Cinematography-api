@@ -22,514 +22,560 @@ import com.cinematography.adminapi.cinematography.repository.UserLoginOtpReposit
 import com.cinematography.adminapi.cinematography.util.OtpUtil;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class OtpTransactionService {
 
-    private static final String PURPOSE = OtpPurpose.LOGIN.name();
+        private static final String PURPOSE = OtpPurpose.LOGIN.name();
 
-    private static final String SYSTEM = "SYSTEM";
+        private static final String SYSTEM = "SYSTEM";
 
-    private final AdminUserRepository adminUserRepository;
+        private final AdminUserRepository adminUserRepository;
 
-    private final UserLoginOtpRepository otpRepository;
+        private final UserLoginOtpRepository otpRepository;
 
-    private final OtpProperties otpProperties;
+        private final OtpProperties otpProperties;
 
-    private final OtpUtil otpUtility;
+        private final OtpUtil otpUtility;
 
-    public record OtpDelivery(
-            String challengeId,
-            String email,
-            String name,
-            String otp) {
+        public record OtpDelivery(
+                        String challengeId,
+                        String email,
+                        String name,
+                        String otp) {
 
-        @Override
-        public String toString() {
-            return "OtpDelivery[REDACTED]";
-        }
-    }
-
-    public record VerifiedUser(
-            Long userId,
-            String username,
-            String name,
-            String surname,
-            String email,
-            Long roleId) {
-    }
-
-    /**
-     * Generate and persist an OTP.
-     */
-    @Transactional
-    public Optional<OtpDelivery> createOtp(
-            String email,
-            String previousChallengeId) {
-
-        if (!otpProperties.isEnabled()
-                || !otpProperties.isEmailEnabled()) {
-
-            return Optional.empty();
+                @Override
+                public String toString() {
+                        return "OtpDelivery[REDACTED]";
+                }
         }
 
-        String normalizedEmail = otpUtility.normalizeDestination(
-                email,
-                OtpChannel.EMAIL);
-
-        List<AdminUserValue> users = adminUserRepository.findActiveUsersByEmail(
-                normalizedEmail);
-
-        if (users.size() != 1) {
-
-            return Optional.empty();
+        public record VerifiedUser(
+                        Long userId,
+                        String username,
+                        String name,
+                        String surname,
+                        String email,
+                        Long roleId) {
         }
 
-        Long userId = users.get(0).getUserId();
+        /**
+         * Generate and persist an OTP.
+         */
+        @Transactional
+        public Optional<OtpDelivery> createOtp(
+                        String email,
+                        String previousChallengeId) {
 
-        Optional<AdminUserValue> lockedUser = adminUserRepository.findByUserIdForUpdate(
-                userId);
+                if (!otpProperties.isEnabled()
+                                || !otpProperties.isEmailEnabled()) {
 
-        if (lockedUser.isEmpty()) {
+                        return Optional.empty();
+                }
 
-            return Optional.empty();
+                String normalizedEmail = otpUtility.normalizeDestination(
+                                email,
+                                OtpChannel.EMAIL);
+
+                List<AdminUserValue> users = adminUserRepository.findActiveUsersByEmail(
+                                normalizedEmail);
+
+                if (users.size() != 1) {
+
+                        log.debug(
+                                        "OTP rejected: Expected one active user, found {}",
+                                        users.size());
+
+                        return Optional.empty();
+                }
+
+                Long userId = users.get(0).getUserId();
+
+                Optional<AdminUserValue> lockedUser = adminUserRepository.findByUserIdForUpdate(
+                                userId);
+
+                if (lockedUser.isEmpty()) {
+
+                        return Optional.empty();
+                }
+
+                AdminUserValue user = lockedUser.get();
+
+                LocalDateTime now = utcNow();
+
+                if (!isEligible(user, now)) {
+
+                        return Optional.empty();
+                }
+
+                if (!normalizedEmail.equals(
+                                otpUtility.normalizeDestination(
+                                                user.getEmail(),
+                                                OtpChannel.EMAIL))) {
+
+                        return Optional.empty();
+                }
+
+                // Recheck duplicate email accounts.
+                if (adminUserRepository.findActiveUsersByEmail(
+                                normalizedEmail).size() != 1) {
+
+                        return Optional.empty();
+                }
+
+                Optional<UserLoginOtpValue> latestOtp = otpRepository
+                                .findFirstByUserIdAndOtpPurposeOrderByCreatedAtDesc(
+                                                userId,
+                                                PURPOSE);
+
+                // Resend is allowed only for the latest challenge.
+                if (previousChallengeId != null) {
+
+                        if (latestOtp.isEmpty()
+                                        || !latestOtp.get()
+                                                        .getChallengeId()
+                                                        .equals(previousChallengeId)) {
+
+                                return Optional.empty();
+                        }
+
+                        String status = latestOtp.get().getOtpStatus();
+
+                        if (!OtpStatus.SENT.name().equals(status)
+                                        && !OtpStatus.EXPIRED.name().equals(status)
+                                        && !OtpStatus.FAILED.name().equals(status)) {
+
+                                return Optional.empty();
+                        }
+
+                        String currentDestinationHash = otpUtility.hashDestination(
+                                        user.getEmail(),
+                                        OtpChannel.EMAIL);
+
+                        if (!currentDestinationHash.equals(
+                                        latestOtp.get().getDestinationHash())) {
+
+                                return Optional.empty();
+                        }
+                }
+
+                // Enforce resend cooldown.
+                if (latestOtp.isPresent()) {
+
+                        LocalDateTime nextAllowedTime = latestOtp.get()
+                                        .getCreatedAt()
+                                        .plusSeconds(
+                                                        otpProperties
+                                                                        .getResendIntervalSeconds());
+
+                        if (now.isBefore(nextAllowedTime)) {
+
+                                return Optional.empty();
+                        }
+                }
+
+                LocalDateTime oneHourAgo = now.minusHours(1);
+
+                long requestCount = otpRepository
+                                .countByUserIdAndOtpPurposeAndCreatedAtGreaterThanEqual(
+                                                userId,
+                                                PURPOSE,
+                                                oneHourAgo);
+
+                if (requestCount >= otpProperties.getMaxRequestsPerHour()) {
+
+                        return Optional.empty();
+                }
+
+                long failedAttempts = otpRepository.countVerificationAttempts(
+                                userId,
+                                PURPOSE,
+                                oneHourAgo);
+
+                if (failedAttempts >= otpProperties.getMaxAttempts()) {
+
+                        return Optional.empty();
+                }
+
+                // Cancel existing active challenges.
+                List<UserLoginOtpValue> activeOtps = otpRepository.findActiveOtps(
+                                userId,
+                                PURPOSE);
+
+                for (UserLoginOtpValue activeOtp : activeOtps) {
+
+                        activeOtp.setOtpStatus(
+                                        OtpStatus.CANCELLED.name());
+
+                        activeOtp.setModifiedAt(now);
+
+                        activeOtp.setModifiedBy(SYSTEM);
+                }
+
+                otpRepository.saveAll(activeOtps);
+
+                String otp = otpUtility.generateOtp();
+
+                String challengeId = otpUtility.generateChallengeId();
+
+                String otpHash = otpUtility.hashOtp(
+                                otp,
+                                challengeId,
+                                userId,
+                                OtpPurpose.LOGIN);
+
+                String destinationHash = otpUtility.hashDestination(
+                                user.getEmail(),
+                                OtpChannel.EMAIL);
+
+                UserLoginOtpValue otpValue = UserLoginOtpValue.builder()
+                                .challengeId(challengeId)
+                                .userId(userId)
+                                .otpHash(otpHash)
+                                .otpChannel(OtpChannel.EMAIL.name())
+                                .otpPurpose(PURPOSE)
+                                .destinationHash(destinationHash)
+                                .otpStatus(OtpStatus.PENDING.name())
+                                .attemptCount(0)
+                                .maxAttempts(
+                                                otpProperties.getMaxAttempts())
+                                .expiresAt(
+                                                now.plusMinutes(
+                                                                otpProperties.getExpiryMinutes()))
+                                .build();
+
+                otpValue.setCreatedAt(now);
+
+                otpValue.setCreatedBy(SYSTEM);
+
+                otpRepository.save(otpValue);
+
+                return Optional.of(
+                                new OtpDelivery(
+                                                challengeId,
+                                                user.getEmail(),
+                                                user.getName(),
+                                                otp));
         }
 
-        AdminUserValue user = lockedUser.get();
+        /**
+         * Update OTP delivery status.
+         */
+        @Transactional
+        public void updateDeliveryStatus(
+                        String challengeId,
+                        boolean delivered) {
 
-        LocalDateTime now = utcNow();
+                Optional<UserLoginOtpValue> initial = otpRepository.findByChallengeId(
+                                challengeId);
 
-        if (!isEligible(user, now)) {
+                if (initial.isEmpty()) {
+                        return;
+                }
 
-            return Optional.empty();
-        }
-
-        if (!normalizedEmail.equals(
-                otpUtility.normalizeDestination(
-                        user.getEmail(),
-                        OtpChannel.EMAIL))) {
-
-            return Optional.empty();
-        }
-
-        // Recheck duplicate email accounts.
-        if (adminUserRepository.findActiveUsersByEmail(
-                normalizedEmail).size() != 1) {
-
-            return Optional.empty();
-        }
-
-        Optional<UserLoginOtpValue> latestOtp = otpRepository
-                .findFirstByUserIdAndOtpPurposeOrderByCreatedAtDesc(
-                        userId,
-                        PURPOSE);
-
-        // Resend is allowed only for the latest challenge.
-        if (previousChallengeId != null) {
-
-            if (latestOtp.isEmpty()
-                    || !latestOtp.get()
-                            .getChallengeId()
-                            .equals(previousChallengeId)) {
-
-                return Optional.empty();
-            }
-
-            String status = latestOtp.get().getOtpStatus();
-
-            if (!OtpStatus.SENT.name().equals(status)
-                    && !OtpStatus.EXPIRED.name().equals(status)
-                    && !OtpStatus.FAILED.name().equals(status)) {
-
-                return Optional.empty();
-            }
-
-            String currentDestinationHash = otpUtility.hashDestination(
-                    user.getEmail(),
-                    OtpChannel.EMAIL);
-
-            if (!currentDestinationHash.equals(
-                    latestOtp.get().getDestinationHash())) {
-
-                return Optional.empty();
-            }
-        }
-
-        // Enforce resend cooldown.
-        if (latestOtp.isPresent()) {
-
-            LocalDateTime nextAllowedTime = latestOtp.get()
-                    .getCreatedAt()
-                    .plusSeconds(
-                            otpProperties
-                                    .getResendIntervalSeconds());
-
-            if (now.isBefore(nextAllowedTime)) {
-
-                return Optional.empty();
-            }
-        }
-
-        LocalDateTime oneHourAgo = now.minusHours(1);
-
-        long requestCount = otpRepository
-                .countByUserIdAndOtpPurposeAndCreatedAtGreaterThanEqual(
-                        userId,
-                        PURPOSE,
-                        oneHourAgo);
-
-        if (requestCount >= otpProperties.getMaxRequestsPerHour()) {
-
-            return Optional.empty();
-        }
-
-        long failedAttempts = otpRepository.countVerificationAttempts(
-                userId,
-                PURPOSE,
-                oneHourAgo);
-
-        if (failedAttempts >= otpProperties.getMaxAttempts()) {
-
-            return Optional.empty();
-        }
-
-        // Cancel existing active challenges.
-        List<UserLoginOtpValue> activeOtps = otpRepository.findActiveOtps(
-                userId,
-                PURPOSE);
-
-        for (UserLoginOtpValue activeOtp : activeOtps) {
-
-            activeOtp.setOtpStatus(
-                    OtpStatus.CANCELLED.name());
-
-            activeOtp.setModifiedAt(now);
-
-            activeOtp.setModifiedBy(SYSTEM);
-        }
-
-        otpRepository.saveAll(activeOtps);
-
-        String otp = otpUtility.generateOtp();
-
-        String challengeId = otpUtility.generateChallengeId();
-
-        String otpHash = otpUtility.hashOtp(
-                otp,
-                challengeId,
-                userId,
-                OtpPurpose.LOGIN);
-
-        String destinationHash = otpUtility.hashDestination(
-                user.getEmail(),
-                OtpChannel.EMAIL);
-
-        UserLoginOtpValue otpValue = UserLoginOtpValue.builder()
-                .challengeId(challengeId)
-                .userId(userId)
-                .otpHash(otpHash)
-                .otpChannel(OtpChannel.EMAIL.name())
-                .otpPurpose(PURPOSE)
-                .destinationHash(destinationHash)
-                .otpStatus(OtpStatus.PENDING.name())
-                .attemptCount(0)
-                .maxAttempts(
-                        otpProperties.getMaxAttempts())
-                .expiresAt(
-                        now.plusMinutes(
-                                otpProperties.getExpiryMinutes()))
-                .build();
-
-        otpValue.setCreatedAt(now);
-
-        otpValue.setCreatedBy(SYSTEM);
-
-        otpRepository.save(otpValue);
-
-        return Optional.of(
-                new OtpDelivery(
-                        challengeId,
-                        user.getEmail(),
-                        user.getName(),
-                        otp));
-    }
-
-    /**
-     * Update OTP delivery status.
-     */
-    @Transactional
-    public void updateDeliveryStatus(
-            String challengeId,
-            boolean delivered) {
-
-        Optional<UserLoginOtpValue> initial = otpRepository.findByChallengeId(
-                challengeId);
-
-        if (initial.isEmpty()) {
-            return;
-        }
-
-        // Always lock user before OTP record.
-        if (adminUserRepository.findByUserIdForUpdate(
-                initial.get().getUserId()).isEmpty()) {
-
-            return;
-        }
-
-        otpRepository.findByChallengeIdForUpdate(
-                challengeId).ifPresent(otp -> {
-
-                    if (!OtpStatus.PENDING.name()
-                            .equals(otp.getOtpStatus())) {
+                // Always lock user before OTP record.
+                if (adminUserRepository.findByUserIdForUpdate(
+                                initial.get().getUserId()).isEmpty()) {
 
                         return;
-                    }
+                }
 
-                    LocalDateTime now = utcNow();
+                otpRepository.findByChallengeIdForUpdate(
+                                challengeId).ifPresent(otp -> {
 
-                    if (!otp.getExpiresAt().isAfter(now)) {
+                                        if (!OtpStatus.PENDING.name()
+                                                        .equals(otp.getOtpStatus())) {
 
-                        otp.setOtpStatus(
-                                OtpStatus.EXPIRED.name());
+                                                return;
+                                        }
 
-                    } else if (delivered) {
+                                        LocalDateTime now = utcNow();
 
-                        otp.setOtpStatus(
-                                OtpStatus.SENT.name());
+                                        if (!otp.getExpiresAt().isAfter(now)) {
 
-                        otp.setSentAt(now);
+                                                otp.setOtpStatus(
+                                                                OtpStatus.EXPIRED.name());
 
-                    } else {
+                                        } else if (delivered) {
 
-                        otp.setOtpStatus(
-                                OtpStatus.FAILED.name());
-                    }
+                                                otp.setOtpStatus(
+                                                                OtpStatus.SENT.name());
 
-                    otp.setModifiedAt(now);
+                                                otp.setSentAt(now);
 
-                    otp.setModifiedBy(SYSTEM);
+                                        } else {
 
-                    otpRepository.save(otp);
-                });
-    }
+                                                otp.setOtpStatus(
+                                                                OtpStatus.FAILED.name());
+                                        }
 
-    /**
-     * Find the registered email for a resend request.
-     */
-    @Transactional(readOnly = true)
-    public Optional<String> findResendEmail(
-            String challengeId) {
+                                        otp.setModifiedAt(now);
 
-        return otpRepository
-                .findByChallengeId(challengeId)
-                .filter(otp -> PURPOSE.equals(otp.getOtpPurpose()))
-                .filter(otp -> OtpChannel.EMAIL.name()
-                        .equals(otp.getOtpChannel()))
-                .flatMap(otp -> adminUserRepository.findById(
-                        otp.getUserId()))
-                .map(AdminUserValue::getEmail);
-    }
+                                        otp.setModifiedBy(SYSTEM);
 
-    /**
-     * Verify and consume an OTP.
-     *
-     * Invalid attempts return Optional.empty()
-     * so that database updates are committed.
-     */
-    @Transactional
-    public Optional<VerifiedUser> verifyAndConsume(
-            VerifyOtpDetails details) {
-
-        if (!otpProperties.isEnabled()
-                || !otpProperties.isEmailEnabled()) {
-
-            return Optional.empty();
+                                        otpRepository.save(otp);
+                                });
         }
 
-        Optional<UserLoginOtpValue> initial = otpRepository.findByChallengeId(
-                details.getChallengeId());
+        /**
+         * Find the registered email for a resend request.
+         */
+        @Transactional(readOnly = true)
+        public Optional<String> findResendEmail(
+                        String challengeId) {
 
-        if (initial.isEmpty()) {
-
-            return Optional.empty();
+                return otpRepository
+                                .findByChallengeId(challengeId)
+                                .filter(otp -> PURPOSE.equals(otp.getOtpPurpose()))
+                                .filter(otp -> OtpChannel.EMAIL.name()
+                                                .equals(otp.getOtpChannel()))
+                                .flatMap(otp -> adminUserRepository.findById(
+                                                otp.getUserId()))
+                                .map(AdminUserValue::getEmail);
         }
 
-        Long userId = initial.get().getUserId();
+        /**
+         * Verify and consume an OTP.
+         *
+         * Invalid attempts return Optional.empty()
+         * so that database updates are committed.
+         */
+        @Transactional
+        public Optional<VerifiedUser> verifyAndConsume(
+                        VerifyOtpDetails details) {
 
-        Optional<AdminUserValue> lockedUser = adminUserRepository.findByUserIdForUpdate(
-                userId);
+                if (!otpProperties.isEnabled()
+                                || !otpProperties.isEmailEnabled()) {
 
-        if (lockedUser.isEmpty()) {
+                        return Optional.empty();
+                }
 
-            return Optional.empty();
+                Optional<UserLoginOtpValue> initial = otpRepository.findByChallengeId(
+                                details.getChallengeId());
+
+                if (initial.isEmpty()) {
+
+                        return Optional.empty();
+                }
+
+                Long userId = initial.get().getUserId();
+
+                Optional<AdminUserValue> lockedUser = adminUserRepository.findByUserIdForUpdate(
+                                userId);
+
+                if (lockedUser.isEmpty()) {
+
+                        return Optional.empty();
+                }
+
+                Optional<UserLoginOtpValue> lockedOtp = otpRepository.findByChallengeIdForUpdate(
+                                details.getChallengeId());
+
+                if (lockedOtp.isEmpty()) {
+
+                        return Optional.empty();
+                }
+
+                AdminUserValue user = lockedUser.get();
+
+                UserLoginOtpValue otp = lockedOtp.get();
+
+                LocalDateTime now = utcNow();
+
+                if (!OtpStatus.SENT.name()
+                                .equals(otp.getOtpStatus())
+                                || !PURPOSE.equals(otp.getOtpPurpose())
+                                || !OtpChannel.EMAIL.name()
+                                                .equals(otp.getOtpChannel())) {
+
+                        return Optional.empty();
+                }
+
+                if (!otp.getExpiresAt().isAfter(now)) {
+
+                        updateStatus(
+                                        otp,
+                                        OtpStatus.EXPIRED,
+                                        now);
+
+                        return Optional.empty();
+                }
+
+                if (!isEligible(user, now)) {
+
+                        updateStatus(
+                                        otp,
+                                        OtpStatus.CANCELLED,
+                                        now);
+
+                        return Optional.empty();
+                }
+
+                String normalizedEmail = otpUtility.normalizeDestination(
+                                user.getEmail(),
+                                OtpChannel.EMAIL);
+
+                String destinationHash = otpUtility.hashDestination(
+                                user.getEmail(),
+                                OtpChannel.EMAIL);
+
+                if (!destinationHash.equals(otp.getDestinationHash())
+                                || adminUserRepository
+                                                .findActiveUsersByEmail(normalizedEmail)
+                                                .size() != 1) {
+
+                        updateStatus(
+                                        otp,
+                                        OtpStatus.CANCELLED,
+                                        now);
+
+                        return Optional.empty();
+                }
+
+                long failedAttempts = otpRepository.countVerificationAttempts(
+                                userId,
+                                PURPOSE,
+                                now.minusHours(1));
+
+                if (otp.getAttemptCount() >= otp.getMaxAttempts()
+                                || failedAttempts >= otpProperties.getMaxAttempts()) {
+
+                        updateStatus(
+                                        otp,
+                                        OtpStatus.BLOCKED,
+                                        now);
+
+                        return Optional.empty();
+                }
+
+                boolean validOtp = otpUtility.verifyOtp(
+                                details.getOtp(),
+                                otp.getChallengeId(),
+                                userId,
+                                OtpPurpose.LOGIN,
+                                otp.getOtpHash());
+
+                if (!validOtp) {
+
+                        otp.setAttemptCount(
+                                        otp.getAttemptCount() + 1);
+
+                        if (otp.getAttemptCount() >= otp.getMaxAttempts()
+                                        || failedAttempts + 1 >= otpProperties.getMaxAttempts()) {
+
+                                otp.setOtpStatus(
+                                                OtpStatus.BLOCKED.name());
+                        }
+
+                        otp.setModifiedAt(now);
+
+                        otp.setModifiedBy(SYSTEM);
+
+                        otpRepository.save(otp);
+
+                        return Optional.empty();
+                }
+
+                // Correct OTP: consume it within this transaction.
+                otp.setVerifiedAt(now);
+
+                otp.setConsumedAt(now);
+
+                updateStatus(
+                                otp,
+                                OtpStatus.CONSUMED,
+                                now);
+
+                user.setLoginDt(now);
+
+                user.setLastLoginMethod(
+                                LoginMethod.EMAIL_OTP.name());
+
+                adminUserRepository.save(user);
+
+                return Optional.of(
+                                new VerifiedUser(
+                                                user.getUserId(),
+                                                user.getUsername(),
+                                                user.getName(),
+                                                user.getSurname(),
+                                                user.getEmail(),
+                                                user.getRoleId()));
         }
 
-        Optional<UserLoginOtpValue> lockedOtp = otpRepository.findByChallengeIdForUpdate(
-                details.getChallengeId());
+        private boolean isEligible(
+                        AdminUserValue user,
+                        LocalDateTime now) {
 
-        if (lockedOtp.isEmpty()) {
+                if (!"ACTIVE".equals(user.getStatus())) {
 
-            return Optional.empty();
+                        log.debug("OTP rejected: User is not active");
+                        return false;
+                }
+
+                if (!user.isOtpLoginEnabled()) {
+
+                        log.debug("OTP rejected: OTP login is disabled");
+                        return false;
+                }
+
+                if (!user.isEmailVerified()) {
+
+                        log.debug("OTP rejected: Email is not verified");
+                        return false;
+                }
+
+                if (!StringUtils.hasText(user.getEmail())) {
+
+                        log.debug("OTP rejected: Email is unavailable");
+                        return false;
+                }
+
+                if (!StringUtils.hasText(user.getUsername())) {
+
+                        log.debug("OTP rejected: Username is unavailable");
+                        return false;
+                }
+
+                if (user.getExpiry() == null
+                                || !user.getExpiry().isAfter(now)) {
+
+                        log.debug("OTP rejected: Account has expired");
+                        return false;
+                }
+
+                if (user.getRoleId() == null
+                                || !otpProperties.getAllowedRoleIds()
+                                                .contains(user.getRoleId())) {
+
+                        log.debug("OTP rejected: User role is not allowed");
+                        return false;
+                }
+
+                log.debug("OTP user eligibility validation successful");
+
+                return true;
         }
 
-        AdminUserValue user = lockedUser.get();
+        private void updateStatus(
+                        UserLoginOtpValue otp,
+                        OtpStatus status,
+                        LocalDateTime now) {
 
-        UserLoginOtpValue otp = lockedOtp.get();
+                otp.setOtpStatus(status.name());
 
-        LocalDateTime now = utcNow();
+                otp.setModifiedAt(now);
 
-        if (!OtpStatus.SENT.name()
-                .equals(otp.getOtpStatus())
-                || !PURPOSE.equals(otp.getOtpPurpose())
-                || !OtpChannel.EMAIL.name()
-                        .equals(otp.getOtpChannel())) {
+                otp.setModifiedBy(SYSTEM);
 
-            return Optional.empty();
+                otpRepository.save(otp);
         }
 
-        if (!otp.getExpiresAt().isAfter(now)) {
+        private LocalDateTime utcNow() {
 
-            updateStatus(
-                    otp,
-                    OtpStatus.EXPIRED,
-                    now);
-
-            return Optional.empty();
+                return LocalDateTime.now(ZoneOffset.UTC);
         }
-
-        if (!isEligible(user, now)) {
-
-            updateStatus(
-                    otp,
-                    OtpStatus.CANCELLED,
-                    now);
-
-            return Optional.empty();
-        }
-
-        String destinationHash = otpUtility.hashDestination(
-                user.getEmail(),
-                OtpChannel.EMAIL);
-
-        if (!destinationHash.equals(
-                otp.getDestinationHash())
-                || adminUserRepository
-                        .findActiveUsersByEmail(
-                                user.getEmail())
-                        .size() != 1) {
-
-            updateStatus(
-                    otp,
-                    OtpStatus.CANCELLED,
-                    now);
-
-            return Optional.empty();
-        }
-
-        long failedAttempts = otpRepository.countVerificationAttempts(
-                userId,
-                PURPOSE,
-                now.minusHours(1));
-
-        if (otp.getAttemptCount() >= otp.getMaxAttempts()
-                || failedAttempts >= otpProperties.getMaxAttempts()) {
-
-            updateStatus(
-                    otp,
-                    OtpStatus.BLOCKED,
-                    now);
-
-            return Optional.empty();
-        }
-
-        boolean validOtp = otpUtility.verifyOtp(
-                details.getOtp(),
-                otp.getChallengeId(),
-                userId,
-                OtpPurpose.LOGIN,
-                otp.getOtpHash());
-
-        if (!validOtp) {
-
-            otp.setAttemptCount(
-                    otp.getAttemptCount() + 1);
-
-            if (otp.getAttemptCount() >= otp.getMaxAttempts()
-                    || failedAttempts + 1 >= otpProperties.getMaxAttempts()) {
-
-                otp.setOtpStatus(
-                        OtpStatus.BLOCKED.name());
-            }
-
-            otp.setModifiedAt(now);
-
-            otp.setModifiedBy(SYSTEM);
-
-            otpRepository.save(otp);
-
-            return Optional.empty();
-        }
-
-        // Correct OTP: consume it within this transaction.
-        otp.setVerifiedAt(now);
-
-        otp.setConsumedAt(now);
-
-        updateStatus(
-                otp,
-                OtpStatus.CONSUMED,
-                now);
-
-        user.setLoginDt(now);
-
-        user.setLastLoginMethod(
-                LoginMethod.EMAIL_OTP.name());
-
-        adminUserRepository.save(user);
-
-        return Optional.of(
-                new VerifiedUser(
-                        user.getUserId(),
-                        user.getUsername(),
-                        user.getName(),
-                        user.getSurname(),
-                        user.getEmail(),
-                        user.getRoleId()));
-    }
-
-    private boolean isEligible(
-            AdminUserValue user,
-            LocalDateTime now) {
-
-        return "ACTIVE".equals(user.getStatus())
-                && user.isOtpLoginEnabled()
-                && user.isEmailVerified()
-                && StringUtils.hasText(user.getEmail())
-                && StringUtils.hasText(user.getUsername())
-                && user.getExpiry() != null
-                && user.getExpiry().isAfter(now)
-                && user.getRoleId() != null
-                && otpProperties.getAllowedRoleIds()
-                        .contains(user.getRoleId());
-    }
-
-    private void updateStatus(
-            UserLoginOtpValue otp,
-            OtpStatus status,
-            LocalDateTime now) {
-
-        otp.setOtpStatus(status.name());
-
-        otp.setModifiedAt(now);
-
-        otp.setModifiedBy(SYSTEM);
-
-        otpRepository.save(otp);
-    }
-
-    private LocalDateTime utcNow() {
-
-        return LocalDateTime.now(ZoneOffset.UTC);
-    }
 }
