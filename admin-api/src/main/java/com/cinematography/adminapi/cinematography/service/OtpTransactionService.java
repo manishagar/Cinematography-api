@@ -74,8 +74,9 @@ public class OtpTransactionService {
                 if (!otpProperties.isEnabled()
                                 || !otpProperties.isEmailEnabled()) {
 
-            return Optional.empty();
-        }
+                        log.debug("OTP rejected: OTP or email channel disabled");
+                        return Optional.empty();
+                }
 
                 String normalizedEmail = otpUtility.normalizeDestination(
                                 email,
@@ -100,8 +101,9 @@ public class OtpTransactionService {
 
                 if (lockedUser.isEmpty()) {
 
-            return Optional.empty();
-        }
+                        log.debug("OTP rejected: User lock lookup returned no user");
+                        return Optional.empty();
+                }
 
                 AdminUserValue user = lockedUser.get();
 
@@ -117,15 +119,17 @@ public class OtpTransactionService {
                                                 user.getEmail(),
                                                 OtpChannel.EMAIL))) {
 
-            return Optional.empty();
-        }
+                        log.debug("OTP rejected: Email changed");
+                        return Optional.empty();
+                }
 
                 // Recheck duplicate email accounts.
                 if (adminUserRepository.findActiveUsersByEmail(
                                 normalizedEmail).size() != 1) {
 
-            return Optional.empty();
-        }
+                        log.debug("OTP rejected: Duplicate active email");
+                        return Optional.empty();
+                }
 
                 Optional<UserLoginOtpValue> latestOtp = otpRepository
                                 .findFirstByUserIdAndOtpPurposeOrderByCreatedAtDesc(
@@ -140,8 +144,9 @@ public class OtpTransactionService {
                                                         .getChallengeId()
                                                         .equals(previousChallengeId)) {
 
-                return Optional.empty();
-            }
+                                log.debug("OTP resend rejected: Challenge is not the latest challenge");
+                                return Optional.empty();
+                        }
 
                         String status = latestOtp.get().getOtpStatus();
 
@@ -149,8 +154,9 @@ public class OtpTransactionService {
                                         && !OtpStatus.EXPIRED.name().equals(status)
                                         && !OtpStatus.FAILED.name().equals(status)) {
 
-                return Optional.empty();
-            }
+                                log.debug("OTP resend rejected: Invalid OTP status {}", status);
+                                return Optional.empty();
+                        }
 
                         String currentDestinationHash = otpUtility.hashDestination(
                                         user.getEmail(),
@@ -159,9 +165,10 @@ public class OtpTransactionService {
                         if (!currentDestinationHash.equals(
                                         latestOtp.get().getDestinationHash())) {
 
-                return Optional.empty();
-            }
-        }
+                                log.debug("OTP resend rejected: Destination hash mismatch");
+                                return Optional.empty();
+                        }
+                }
 
                 // Enforce resend cooldown.
                 if (latestOtp.isPresent()) {
@@ -174,9 +181,10 @@ public class OtpTransactionService {
 
                         if (now.isBefore(nextAllowedTime)) {
 
-                return Optional.empty();
-            }
-        }
+                                log.debug("OTP rejected: Resend cooldown active. Current time: {}, Next allowed time: {}", now, nextAllowedTime);
+                                return Optional.empty();
+                        }
+                }
 
                 LocalDateTime oneHourAgo = now.minusHours(1);
 
@@ -188,8 +196,9 @@ public class OtpTransactionService {
 
                 if (requestCount >= otpProperties.getMaxRequestsPerHour()) {
 
-            return Optional.empty();
-        }
+                        log.debug("OTP rejected: Hourly request limit reached. Count: {}, Maximum: {}", requestCount, otpProperties.getMaxRequestsPerHour());
+                        return Optional.empty();
+                }
 
                 long failedAttempts = otpRepository.countVerificationAttempts(
                                 userId,
@@ -198,8 +207,9 @@ public class OtpTransactionService {
 
                 if (failedAttempts >= otpProperties.getMaxAttempts()) {
 
-            return Optional.empty();
-        }
+                        log.debug("OTP rejected: Maximum failed verification attempts reached. Count: {}", failedAttempts);
+                        return Optional.empty();
+                }
 
                 // Cancel existing active challenges.
                 List<UserLoginOtpValue> activeOtps = otpRepository.findActiveOtps(
@@ -577,6 +587,6 @@ public class OtpTransactionService {
 
         private LocalDateTime utcNow() {
 
-        return LocalDateTime.now(ZoneOffset.UTC);
-    }
+                return LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
+        }
 }
