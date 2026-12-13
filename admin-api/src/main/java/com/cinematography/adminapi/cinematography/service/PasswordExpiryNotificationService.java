@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
 import com.cinematography.adminapi.cinematography.repository.AdminUserRepository;
+import com.cinematography.core.constants.CommonResponseCodes;
 
 // Import AdminUserRepository from your existing package
 
@@ -47,7 +48,7 @@ public class PasswordExpiryNotificationService {
         }
 
         LocalDateTime currentDateTime =
-                LocalDateTime.now(ZoneOffset.UTC);
+                LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
         LocalDateTime expiryDate = user.getExpiry();
 

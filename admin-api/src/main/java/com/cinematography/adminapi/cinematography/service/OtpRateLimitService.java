@@ -19,6 +19,7 @@ import com.cinematography.adminapi.cinematography.config.OtpProperties;
 import com.cinematography.adminapi.cinematography.entities.OtpRateLimitValue;
 import com.cinematography.adminapi.cinematography.enums.OtpRateLimitType;
 import com.cinematography.adminapi.cinematography.repository.OtpRateLimitRepository;
+import com.cinematography.core.constants.CommonResponseCodes;
 
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -155,7 +156,7 @@ public class OtpRateLimitService {
                 ).orElse(null);
 
         LocalDateTime now =
-                LocalDateTime.now(ZoneOffset.UTC);
+                LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
         // First request
         if (rateLimit == null) {
@@ -299,7 +300,7 @@ public class OtpRateLimitService {
 
         return otpRateLimitRepository
                 .deleteExpiredRateLimits(
-                    LocalDateTime.now(ZoneOffset.UTC)
+                    LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID)
                 );
     }
 }

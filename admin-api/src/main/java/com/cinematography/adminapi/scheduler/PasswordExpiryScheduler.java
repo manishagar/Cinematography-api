@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
 import com.cinematography.adminapi.cinematography.repository.AdminUserRepository;
 import com.cinematography.adminapi.cinematography.service.PasswordExpiryNotificationService;
+import com.cinematography.core.constants.CommonResponseCodes;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +38,7 @@ public class PasswordExpiryScheduler {
         log.info("Password expiry scheduler started");
 
         LocalDateTime currentDateTime =
-                LocalDateTime.now(ZoneOffset.UTC);
+                LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
         LocalDateTime reminderDate =
                 currentDateTime.plusDays(firstReminderDays);

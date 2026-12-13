@@ -72,9 +72,9 @@ public class OtpAuthenticationController {
 
             return buildValidationErrorResponse(errors);
         }
-        validateIpRateLimit(request, false);
-
         try {
+
+            validateIpRateLimit(request, false);
 
             OtpResponseDetails response = adminServiceBundle.otpAuthenticationService
                     .sendOtp(sendOtpDetails);
@@ -126,8 +126,9 @@ public class OtpAuthenticationController {
             return buildValidationErrorResponse(errors);
         }
 
-        validateIpRateLimit(request, true); 
         try {
+
+            validateIpRateLimit(request, true);
 
             OtpLoginResponseDetails response = adminServiceBundle.otpAuthenticationService
                     .verifyOtp(verifyOtpDetails);
@@ -177,9 +178,9 @@ public class OtpAuthenticationController {
 
             return buildValidationErrorResponse(errors);
         }
-        validateIpRateLimit(request, false);
-
         try {
+
+            validateIpRateLimit(request, false);
 
             OtpResponseDetails response = adminServiceBundle.otpAuthenticationService
                     .resendOtp(resendOtpDetails);
@@ -261,7 +262,7 @@ public class OtpAuthenticationController {
 
                 status = HttpStatus.UNAUTHORIZED;
 
-                message = "Invalid or expired OTP.";
+                message = "Invalid or expired OTP. Please try again.";
             }
 
             case 429 -> {

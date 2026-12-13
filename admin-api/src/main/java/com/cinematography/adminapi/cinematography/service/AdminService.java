@@ -20,6 +20,7 @@ import com.cinematography.adminapi.cinematography.dtos.ExpiredPasswordChangeRequ
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
 import com.cinematography.adminapi.cinematography.repository.AdminUserRepository;
 import com.cinematography.adminapi.exception.PasswordExpiryException;
+import com.cinematography.core.constants.CommonResponseCodes;
 import com.cinematography.cust.service.EncryptionService;
 import com.cinematography.cust.service.JwtService;
 
@@ -102,7 +103,7 @@ public class AdminService {
 
 			// Password expiration validation
 			// Password expiration validation
-			LocalDateTime currentDateTime = LocalDateTime.now(ZoneOffset.UTC);
+			LocalDateTime currentDateTime = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
 			LocalDateTime passwordExpiryDate = user.getExpiry();
 
@@ -222,7 +223,7 @@ public class AdminService {
 		AdminUserValue user = adminUserRepository.findUsersByUserName(changePasswordDetails.getUsername())
 				.orElseThrow(() -> new IllegalArgumentException("username: not found"));
 
-		LocalDateTime currentDateTime = LocalDateTime.now(ZoneOffset.UTC);
+		LocalDateTime currentDateTime = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
 		// Keep the password hash used by existing consumers.
 		byte[] securePassword = EncryptionService.hash(changePasswordDetails.getPassword().toCharArray(),
@@ -264,7 +265,7 @@ public class AdminService {
 		if (!EncryptionService.encrypt(details.getCurrentPassword(), salt).equals(user.getPassword())) {
 			throw new IllegalArgumentException("currentPassword: Invalid credentials.");
 		}
-		LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+		LocalDateTime now = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 		if (user.getExpiry() == null || user.getExpiry().isAfter(now)) {
 			throw new IllegalArgumentException("Password is not expired. Please sign in.");
 		}

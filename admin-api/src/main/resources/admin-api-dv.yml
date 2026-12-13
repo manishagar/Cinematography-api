@@ -16,7 +16,7 @@ server:
 # Database connectivity and persistence configuration
 spring:
   datasource:
-    url: 'jdbc:sqlserver://localhost:1433;databaseName=CinematographyDB;encrypt=true;trustServerCertificate=true'
+    url: 'jdbc:sqlserver://127.0.0.1:1433;databaseName=CinematographyDB;encrypt=true;trustServerCertificate=true'
     username: cinematography_admin
     password: Manishag@2026
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
@@ -69,7 +69,7 @@ microservice:
       mobile-enabled: false
       allowed-role-ids:
         - 1
-      jwt-issuer: desktop-s31r7k7
+      jwt-issuer: desktop-2bmnodr
       # Separate HMAC-SHA256 secret key
       secret-key: iWRpsE6ftMUrDQeVHpaUUvAvhQtxOKIvN5sogh5M8ls=
       trusted-gateway-addresses: "127.0.0.1,::1,0:0:0:0:0:0:0:1"

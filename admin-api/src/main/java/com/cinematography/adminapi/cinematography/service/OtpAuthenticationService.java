@@ -106,59 +106,28 @@ public class OtpAuthenticationService {
     /**
      * Resend OTP using the previous challenge.
      */
-    public OtpResponseDetails resendOtp(
-        ResendOtpDetails details) {
-
-    validateOtpEnabled();
-
-    String previousChallengeId =
-            UUID.fromString(
-                    details.getChallengeId())
-                    .toString();
-
-    String challengeId =
-            otpUtility.generateChallengeId();
-
-    Optional<String> email =
-            otpTransactionService.findResendEmail(
-                    previousChallengeId);
-
-    if (email.isPresent()) {
-
-        // NEW: Normalize destination for rate limiting.
-        String normalizedEmail =
-                otpUtility.normalizeDestination(
-                        email.get(),
-                        OtpChannel.EMAIL);
-
-        // NEW: Send and resend share the same limit.
-        if (!otpRateLimitService.allowDestinationSend(
-                normalizedEmail)) {
-
-            return buildOtpResponse(
-                    challengeId,
-                    null);
+    public OtpResponseDetails resendOtp(ResendOtpDetails details) {
+        validateOtpEnabled();
+        String previousChallengeId = UUID.fromString(details.getChallengeId()).toString();
+        Optional<String> email = otpTransactionService.findResendEmail(previousChallengeId);
+        if (email.isEmpty()) {
+            log.debug("OTP resend rejected: challenge unavailable");
+            throw new OtpAuthenticationException("Unable to resend OTP.", 400);
         }
-
+        String normalizedEmail = otpUtility.normalizeDestination(email.get(), OtpChannel.EMAIL);
+        if (!otpRateLimitService.allowDestinationSend(normalizedEmail)) {
+            log.debug("OTP resend rejected: destination rate limit");
+            throw new OtpAuthenticationException("Too many requests. Please try again later.", 429);
+        }
         Optional<OtpTransactionService.OtpDelivery> delivery =
-                otpTransactionService.createOtp(
-                        email.get(),
-                        previousChallengeId);
-
-        if (delivery.isPresent()) {
-
-            challengeId =
-                    delivery.get().challengeId();
-
-            deliverOtp(delivery.get());
+                otpTransactionService.createOtp(normalizedEmail, previousChallengeId);
+        if (delivery.isEmpty()) {
+            log.debug("OTP resend rejected: generation validation failed");
+            throw new OtpAuthenticationException("Unable to resend OTP.", 400);
         }
+        deliverOtp(delivery.get());
+        return buildOtpResponse(delivery.get().challengeId(), null);
     }
-
-    // Do not expose a registered email during resend.
-    return buildOtpResponse(
-            challengeId,
-            null);
-}
 
 
     /**
@@ -189,7 +158,7 @@ public class OtpAuthenticationService {
         if (result.isEmpty()) {
 
             throw new OtpAuthenticationException(
-                    "Invalid or expired OTP.",
+                    "Invalid or expired OTP. Please try again.",
                     401);
         }
 

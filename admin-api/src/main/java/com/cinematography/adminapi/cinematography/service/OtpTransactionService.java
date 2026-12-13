@@ -20,6 +20,7 @@ import com.cinematography.adminapi.cinematography.enums.LoginMethod;
 import com.cinematography.adminapi.cinematography.repository.AdminUserRepository;
 import com.cinematography.adminapi.cinematography.repository.UserLoginOtpRepository;
 import com.cinematography.adminapi.cinematography.util.OtpUtil;
+import com.cinematography.core.constants.CommonResponseCodes;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -73,8 +74,8 @@ public class OtpTransactionService {
                 if (!otpProperties.isEnabled()
                                 || !otpProperties.isEmailEnabled()) {
 
-                        return Optional.empty();
-                }
+            return Optional.empty();
+        }
 
                 String normalizedEmail = otpUtility.normalizeDestination(
                                 email,
@@ -99,8 +100,8 @@ public class OtpTransactionService {
 
                 if (lockedUser.isEmpty()) {
 
-                        return Optional.empty();
-                }
+            return Optional.empty();
+        }
 
                 AdminUserValue user = lockedUser.get();
 
@@ -116,15 +117,15 @@ public class OtpTransactionService {
                                                 user.getEmail(),
                                                 OtpChannel.EMAIL))) {
 
-                        return Optional.empty();
-                }
+            return Optional.empty();
+        }
 
                 // Recheck duplicate email accounts.
                 if (adminUserRepository.findActiveUsersByEmail(
                                 normalizedEmail).size() != 1) {
 
-                        return Optional.empty();
-                }
+            return Optional.empty();
+        }
 
                 Optional<UserLoginOtpValue> latestOtp = otpRepository
                                 .findFirstByUserIdAndOtpPurposeOrderByCreatedAtDesc(
@@ -139,8 +140,8 @@ public class OtpTransactionService {
                                                         .getChallengeId()
                                                         .equals(previousChallengeId)) {
 
-                                return Optional.empty();
-                        }
+                return Optional.empty();
+            }
 
                         String status = latestOtp.get().getOtpStatus();
 
@@ -148,8 +149,8 @@ public class OtpTransactionService {
                                         && !OtpStatus.EXPIRED.name().equals(status)
                                         && !OtpStatus.FAILED.name().equals(status)) {
 
-                                return Optional.empty();
-                        }
+                return Optional.empty();
+            }
 
                         String currentDestinationHash = otpUtility.hashDestination(
                                         user.getEmail(),
@@ -158,9 +159,9 @@ public class OtpTransactionService {
                         if (!currentDestinationHash.equals(
                                         latestOtp.get().getDestinationHash())) {
 
-                                return Optional.empty();
-                        }
-                }
+                return Optional.empty();
+            }
+        }
 
                 // Enforce resend cooldown.
                 if (latestOtp.isPresent()) {
@@ -173,9 +174,9 @@ public class OtpTransactionService {
 
                         if (now.isBefore(nextAllowedTime)) {
 
-                                return Optional.empty();
-                        }
-                }
+                return Optional.empty();
+            }
+        }
 
                 LocalDateTime oneHourAgo = now.minusHours(1);
 
@@ -187,8 +188,8 @@ public class OtpTransactionService {
 
                 if (requestCount >= otpProperties.getMaxRequestsPerHour()) {
 
-                        return Optional.empty();
-                }
+            return Optional.empty();
+        }
 
                 long failedAttempts = otpRepository.countVerificationAttempts(
                                 userId,
@@ -197,8 +198,8 @@ public class OtpTransactionService {
 
                 if (failedAttempts >= otpProperties.getMaxAttempts()) {
 
-                        return Optional.empty();
-                }
+            return Optional.empty();
+        }
 
                 // Cancel existing active challenges.
                 List<UserLoginOtpValue> activeOtps = otpRepository.findActiveOtps(
@@ -576,6 +577,6 @@ public class OtpTransactionService {
 
         private LocalDateTime utcNow() {
 
-                return LocalDateTime.now(ZoneOffset.UTC);
-        }
+        return LocalDateTime.now(ZoneOffset.UTC);
+    }
 }

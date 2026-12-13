@@ -75,11 +75,14 @@ cinematography:
         - /admin/users/admin/login
         - /admin/users/admin/forgot-password
         - /admin/users/admin/reset-password
+        - /admin/users/admin/otp/send
+        - /admin/users/admin/otp/verify
+        - /admin/users/admin/otp/resend
 
 # External GUI access configuration
 api:
   gui:
-    baseUrlUI: "https://desktop-s31r7k7,https://192.168.0.105"
+    baseUrlUI: "https://desktop-2bmnodr,https://127.0.0.1"
     # Allowed UI origins for browser-based access
 
 # Application observability: health, metrics, and distributed tracing

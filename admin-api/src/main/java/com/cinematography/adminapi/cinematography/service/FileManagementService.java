@@ -16,6 +16,7 @@ import com.cinematography.adminapi.cinematography.entities.FileValue;
 import com.cinematography.adminapi.cinematography.entities.FolderValue;
 import com.cinematography.adminapi.cinematography.repository.FileRepository;
 import com.cinematography.adminapi.cinematography.repository.FolderRepository;
+import com.cinematography.core.constants.CommonResponseCodes;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -71,7 +72,7 @@ public class FileManagementService {
                     "folderName: Folder already exists.");
         }
 
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
         FolderValue folder = new FolderValue();
 

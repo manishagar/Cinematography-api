@@ -21,6 +21,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.cinematography.adminapi.cinematography.controller.AdminRepositoriesBundle;
 import com.cinematography.adminapi.cinematography.dtos.BannerDetails;
 import com.cinematography.adminapi.cinematography.entities.BannerValue;
+import com.cinematography.core.constants.CommonResponseCodes;
+
 import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -114,7 +116,7 @@ public class BannerDetailsService {
     @Observed
     @Transactional(readOnly = true)
     public List<BannerDetails> getLatestNews() {
-        return adminRepositoriesBundle.bannerDetailsRepository.findLatestNews(LocalDateTime.now(ZoneOffset.UTC))
+        return adminRepositoriesBundle.bannerDetailsRepository.findLatestNews(LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID))
                 .stream().map(v -> {
                     BannerDetails d = convertToBannerDetails(v);
                     d.setCreatedOn(null);
@@ -233,7 +235,7 @@ public class BannerDetailsService {
     @Transactional(readOnly = true)
     public ResponseEntity<Resource> viewImage(Long id, boolean publicAccess) {
         BannerValue v = publicAccess ? adminRepositoriesBundle.bannerDetailsRepository
-                .findPublicBannerImage(id, LocalDateTime.now(ZoneOffset.UTC)).orElseThrow(NoSuchElementException::new)
+                .findPublicBannerImage(id, LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID)).orElseThrow(NoSuchElementException::new)
                 : findBanner(id);
         if (!"IMAGE".equals(v.getBannerType()) || v.getFilePath() == null
                 || !Set.of("image/png", "image/jpeg").contains(Objects.toString(v.getContentType(), "")))

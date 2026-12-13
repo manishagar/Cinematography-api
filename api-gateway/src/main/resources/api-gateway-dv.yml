@@ -1,6 +1,6 @@
 # Server networking, TLS termination, and embedded container configuration
 server:
-  address: 127.0.0.1
+  address: 0.0.0.0
   forward-headers-strategy: none
   port: 8443  # HTTPS listener port for the service
 
