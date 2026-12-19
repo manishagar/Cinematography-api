@@ -51,4 +51,19 @@ public class JwtService {
 		return createToken(claims, username);
 	}
 	
+    // Session-specific overload; existing callers are unchanged.
+    public String generateSessionToken(String username, Map<String, Object> claims,
+            String sessionId, long lifetimeMillis) {
+        if (sessionId == null || sessionId.isBlank() || lifetimeMillis <= 0) {
+            throw new IllegalArgumentException("Invalid session token parameters");
+        }
+        long now = System.currentTimeMillis();
+        Map<String, Object> sessionClaims = new HashMap<>(claims);
+        sessionClaims.put("sid", sessionId);
+        return Jwts.builder().claims(sessionClaims).subject(username)
+                .id(java.util.UUID.randomUUID().toString())
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + Math.min(jwtExpiration, lifetimeMillis)))
+                .signWith(getSignInKey(), Jwts.SIG.HS512).compact();
+    }
 }

@@ -12,6 +12,7 @@ spring:
   config:
     import:
       - "classpath:${spring.application.name}-${spring.profiles.active}.yml"
+      - "file:${CINEMATOGRAPHY_CONFIG_DIR}/apis/security-${spring.profiles.active}.yml"
       # Loads environment-specific configuration at startup
 
   main:
@@ -78,6 +79,7 @@ cinematography:
         - /admin/users/admin/otp/send
         - /admin/users/admin/otp/verify
         - /admin/users/admin/otp/resend
+        - /admin/users/admin/session/refresh
 
 # External GUI access configuration
 api:

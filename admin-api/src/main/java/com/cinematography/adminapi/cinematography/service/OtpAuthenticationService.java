@@ -32,6 +32,8 @@ import lombok.extern.slf4j.Slf4j;
 public class OtpAuthenticationService {
 
     private final OtpProperties otpProperties;
+    private final CaptchaAttemptGate captchaGate;
+    private final CaptchaVerifier captcha;
 
     private final OtpUtil otpUtility;
 
@@ -134,9 +136,10 @@ public class OtpAuthenticationService {
      * Verify OTP and generate JWT.
      */
     public OtpLoginResponseDetails verifyOtp(
-            VerifyOtpDetails details) {
+            VerifyOtpDetails details, String clientIp) {
 
         validateOtpEnabled();
+        if(captchaGate.required(clientIp,"OTP")&&!captcha.verify(details.getCaptchaToken()))throw new OtpAuthenticationException("CAPTCHA_REQUIRED",428);
 
         if (!StringUtils.hasText(jwtIssuer)
                 || jwtExpirationTime <= 0) {

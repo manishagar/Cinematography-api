@@ -13,4 +13,7 @@ public class VerifyOtpDetails {
     @ToString.Exclude
     private String otp;
 
+    @ToString.Exclude
+    private String captchaToken;
+
 }

@@ -23,10 +23,11 @@ public interface OtpRateLimitRepository
 
     @Query(
         value = """
-            SELECT *
-            FROM dbo.otp_rate_limits WITH (UPDLOCK, HOLDLOCK)
-            WHERE limit_type = :limitType
-            AND key_hash = :keyHash
+            SELECT o.*
+            FROM dbo.otp_rate_limits AS o
+                WITH (UPDLOCK, HOLDLOCK)
+            WHERE o.limit_type = :limitType
+              AND o.key_hash = :keyHash
             """,
         nativeQuery = true
     )

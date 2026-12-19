@@ -28,5 +28,13 @@ public class OtpLoginResponseDetails {
     private Long roleId;
 
     private LoginMethod loginMethod;
+    
+    private String sessionId;
+
+    private Long sessionExpiresInSeconds;
+
+    private Long idleTimeoutInSeconds;
+
+    private Long warningBeforeExpiryInSeconds;
 
 }

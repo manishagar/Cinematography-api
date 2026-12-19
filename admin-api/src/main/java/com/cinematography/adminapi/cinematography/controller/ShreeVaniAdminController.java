@@ -31,6 +31,7 @@ import com.cinematography.adminapi.cinematography.dtos.ExpiredPasswordChangeRequ
 import com.cinematography.adminapi.cinematography.dtos.FolderContentDetails;
 import com.cinematography.adminapi.cinematography.dtos.FolderDetails;
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
+import com.cinematography.adminapi.cinematography.service.SessionAuthenticationService;
 import com.cinematography.adminapi.exception.PasswordExpiryException;
 import com.cinematography.core.constants.CommonResponseCodes;
 import com.cinematography.core.dto.ApiResponse;
@@ -53,77 +54,24 @@ public class ShreeVaniAdminController {
 	private final AdminInfraBundle infra;
 	private final AdminValidatorBundle adminValidatorBundle;
 
-	@Observed
-	@Tag(name = "user-login", description = "Operations about user login")
-	@GetMapping("/login")
-	public ResponseEntity<ApiResponse<String>> findUserLoginDetails(
-			@RequestParam(name = "username", required = true) String username,
-			@RequestParam(name = "password", required = true) String password, HttpServletRequest request) {
-
-		log.info("AdminController findUserDetails invoked");
-		ApiResponse<String> apiRes = new ApiResponse<>();
-		List<String> messages = new ArrayList<>();
-
-		try {
-
-			String decodedUsername = new String(Base64.getDecoder().decode(username), StandardCharsets.UTF_8);
-			String decodedPassword = new String(Base64.getDecoder().decode(password), StandardCharsets.UTF_8);
-			String token = adminServiceBundle.adminService.findUsersByUP(decodedUsername, decodedPassword, request);
-
-			if (StringUtils.hasText(token)) {
-				apiRes.setData(token);
-				apiRes.setStatus(CommonResponseCodes.SUCCESS);
-			} else {
-				apiRes.setStatus(CommonResponseCodes.WARNING);
-				messages.add("Invalid credentials or user not found.");
-				apiRes.setMessages(messages);
-			}
-
-		} catch (PasswordExpiryException ex) {
-			messages.add(ex.getMessage());
-			return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(messages, HttpStatus.FORBIDDEN));
-		} catch (IllegalArgumentException ex) {
-			messages.add("Invalid login request.");
-			return ResponseEntity.badRequest().body(ApiResponse.error(messages, HttpStatus.BAD_REQUEST));
-
-		} catch (Exception ex) {
-
-			log.error("AdminController findUserDetails error", ex);
-			messages.add("Unable to process login.");
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body(ApiResponse.error(messages, HttpStatus.INTERNAL_SERVER_ERROR));
-		}
-		if (CommonResponseCodes.SUCCESS.equalsIgnoreCase(
-				apiRes.getStatus())) {
-
-			return new ResponseEntity<>(
-					ApiResponse.success(
-							apiRes.getData(),
-							messages,
-							HttpStatus.OK),
-					HttpStatus.OK);
-
-		} else if (CommonResponseCodes.WARNING.equalsIgnoreCase(
-				apiRes.getStatus())) {
-
-			return new ResponseEntity<>(
-					ApiResponse.warning(
-							apiRes.getData(),
-							messages,
-							HttpStatus.OK),
-					HttpStatus.OK);
-		}
-
-		return new ResponseEntity<>(
-				ApiResponse.empty(),
-				HttpStatus.OK);
-	}
+    private final com.cinematography.adminapi.cinematography.service.PasswordLoginService passwordLogin;
+    public record PasswordRequest(String email,String password,String captchaToken){@Override public String toString(){return "PasswordRequest[redacted]";}}
+    @PostMapping("/login")
+    public ResponseEntity<?> passwordLogin(@RequestBody PasswordRequest body,HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response){
+        var result=passwordLogin.login(body.email(),body.password(),body.captchaToken(),request,response);
+        java.util.Map<String,Object> payload=new java.util.HashMap<>();
+        payload.put("status",result.status()==200?"SUCCESS":"ERROR");
+        payload.put("messages",java.util.List.of(result.message()));
+        if(result.token()!=null)payload.put("data",result.token());
+        if(result.username()!=null)payload.put("username",result.username());
+        return ResponseEntity.status(result.status()).header("Cache-Control","no-store").body(payload);
+    }
 
 	@Observed
 	@Tag(name = "user-logout", description = "Operations about user logout")
 	@PostMapping(value = "/logout", produces = { MediaType.APPLICATION_JSON_VALUE })
 	public ResponseEntity<ApiResponse<String>> findUserLogoutDetails(HttpServletRequest request,
-			@RequestHeader(value = "Authorization") String authorization) {
+			@RequestHeader(value = "Authorization") String authorization, jakarta.servlet.http.HttpServletResponse response) {
 		log.info("AdminController findUserLogoutDetails invoked");
 
 		ApiResponse<String> apiRes = new ApiResponse<>();
@@ -137,6 +85,7 @@ public class ShreeVaniAdminController {
 			} else {
 				Jws<Claims> claimsJws = validateAdminToken(authorization);
 				Claims claims = claimsJws.getPayload();
+                adminServiceBundle.sessions.logout(authorization,response);
 
 				// Extract the username from token claims
 				String username = claims.get(ApiResponseCode.USERNAME, String.class);
@@ -173,108 +122,6 @@ public class ShreeVaniAdminController {
 		}
 	}
 
-	@Observed
-	@Tag(name = "customer", description = "Operations about customer")
-	@PutMapping(value = "/user/changePassword", produces = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<ApiResponse<AdminUserValue>> changePassword(
-			@RequestBody @NonNull ChangePasswordDetails passwordDetails) {
-
-		log.info("AdminController changePassword invoked");
-
-		ApiResponse<AdminUserValue> apiRes = new ApiResponse<>();
-		List<String> messages = new ArrayList<>();
-		Errors errors = new BeanPropertyBindingResult(passwordDetails, "changePasswordDetails");
-
-		adminValidatorBundle.changePasswordValidator.validate(passwordDetails, errors);
-
-		if (errors.hasErrors()) {
-			log.error("AdminController changePassword validation error {} ", errors.getAllErrors());
-
-			List<String> errorMessages = errors.getAllErrors().stream().map(error -> {
-				if (error instanceof FieldError fieldError) {
-					return fieldError.getField() + ": " + fieldError.getDefaultMessage();
-				} else {
-					return error.getObjectName() + ": " + error.getDefaultMessage();
-				}
-			}).toList();
-
-			messages.addAll(errorMessages);
-			apiRes.setMessages(messages);
-			apiRes.setStatus(CommonResponseCodes.ERROR);
-			apiRes.setStatusCode(CommonResponseCodes.ERROR_CODE);
-			return new ResponseEntity<>(ApiResponse.error(apiRes.getMessages(), HttpStatus.BAD_REQUEST),
-					HttpStatus.BAD_REQUEST);
-		}
-
-		try {
-			AdminUserValue adminUserValue = adminServiceBundle.adminService.getChangePassword(passwordDetails);
-
-			apiRes.setData(adminUserValue);
-			apiRes.setStatus(CommonResponseCodes.SUCCESS);
-			// Step 3: Send email notification.
-			try {
-
-				String email = adminUserValue.getEmail();
-
-				String firstName = adminUserValue.getName() == null
-						? ""
-						: adminUserValue.getName();
-
-				String surname = adminUserValue.getSurname() == null
-						? ""
-						: adminUserValue.getSurname();
-
-				String fullName = (firstName + " " + surname).trim();
-
-				if (fullName.isBlank()) {
-					fullName = "User";
-				}
-
-				String username = adminUserValue.getUsername();
-
-				if (email != null && !email.isBlank()) {
-
-					adminServiceBundle.emailService.sendPasswordChangedEmail(
-							email,
-							fullName,
-							username);
-
-					log.info(
-							"Password change email submitted successfully");
-
-				} else {
-
-					log.warn(
-							"Password changed but email is missing");
-				}
-
-			} catch (Exception mailException) {
-
-				log.error(
-						"Password changed but email notification failed",
-						mailException);
-			}
-			apiRes.setMessages(messages);
-		} catch (Exception ex) {
-			apiRes.setStatus(CommonResponseCodes.ERROR);
-			String errorMsg = "AdminController modifyUserDetails error ::::: " + ex.getMessage();
-			messages.add(errorMsg);
-			log.error(errorMsg);
-		}
-
-		if (CommonResponseCodes.SUCCESS.equalsIgnoreCase(apiRes.getStatus())) {
-			return new ResponseEntity<>(ApiResponse.success(apiRes.getData(), messages, HttpStatus.CREATED),
-					HttpStatus.CREATED);
-		} else if (CommonResponseCodes.WARNING.equalsIgnoreCase(apiRes.getStatus())) {
-			return new ResponseEntity<>(ApiResponse.warning(apiRes.getData(), messages, HttpStatus.OK), HttpStatus.OK);
-		} else if (CommonResponseCodes.ERROR.equalsIgnoreCase(apiRes.getStatus())) {
-			return new ResponseEntity<>(ApiResponse.error(apiRes.getMessages(), HttpStatus.INTERNAL_SERVER_ERROR),
-					HttpStatus.INTERNAL_SERVER_ERROR);
-		} else {
-			return new ResponseEntity<>(ApiResponse.empty(), HttpStatusCode.valueOf(200));
-		}
-	}
-
 	private Jws<Claims> validateAdminToken(String authorizationHeader) {
 		// Extract the token by removing the "Bearer " prefix (first 7 characters)
 		if (StringUtils.hasText(authorizationHeader) && authorizationHeader.startsWith(ApiResponseCode.BEARER)) {
@@ -283,63 +130,6 @@ public class ShreeVaniAdminController {
 
 		// Validate and parse the token using jwtUtil
 		return infra.getJwtUtil().validateToken(authorizationHeader);
-	}
-
-	@Observed
-	@PutMapping(value = "/user/changeExpiredPassword", produces = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<ApiResponse<String>> changeExpiredPassword(
-			@RequestBody ExpiredPasswordChangeRequest details) {
-		return updateExpiredPassword(details);
-	}
-
-	private ResponseEntity<ApiResponse<String>> updateExpiredPassword(ExpiredPasswordChangeRequest details) {
-		ApiResponse<AdminUserValue> apiRes = new ApiResponse<>();
-		List<String> messages = new ArrayList<>();
-		Errors errors = new BeanPropertyBindingResult(details, "expiredPassword");
-
-		adminValidatorBundle.expiredPasswordValidator.validate(details, errors);
-
-		if (errors.hasErrors()) {
-			log.error("AdminController changePassword validation error {} ", errors.getAllErrors());
-
-			List<String> errorMessages = errors.getAllErrors().stream().map(error -> {
-				if (error instanceof FieldError fieldError) {
-					return fieldError.getField() + ": " + fieldError.getDefaultMessage();
-				} else {
-					return error.getObjectName() + ": " + error.getDefaultMessage();
-				}
-			}).toList();
-
-			messages.addAll(errorMessages);
-			apiRes.setMessages(messages);
-			apiRes.setStatus(CommonResponseCodes.ERROR);
-			apiRes.setStatusCode(CommonResponseCodes.ERROR_CODE);
-			return new ResponseEntity<>(ApiResponse.error(apiRes.getMessages(), HttpStatus.BAD_REQUEST),
-					HttpStatus.BAD_REQUEST);
-		}
-		try {
-			AdminUserValue user = adminServiceBundle.adminService.changeExpiredPassword(details);
-			try {
-				if (StringUtils.hasText(user.getEmail())) {
-					String name = ((user.getName() == null ? "" : user.getName()) + " "
-							+ (user.getSurname() == null ? "" : user.getSurname())).trim();
-					adminServiceBundle.emailService.sendPasswordChangedEmail(user.getEmail(),
-							name.isBlank() ? "User" : name, user.getUsername());
-				}
-			} catch (Exception ex) {
-				log.error("Password changed but notification failed", ex);
-			}
-			messages.add("Password changed successfully.");
-			return ResponseEntity.ok(ApiResponse.success("Password changed successfully.", messages, HttpStatus.OK));
-		} catch (IllegalArgumentException ex) {
-			messages.add(ex.getMessage());
-			return ResponseEntity.badRequest().body(ApiResponse.error(messages, HttpStatus.BAD_REQUEST));
-		} catch (Exception ex) {
-			log.error("Password change failed", ex);
-			messages.add("Unable to change password. Please try again.");
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body(ApiResponse.error(messages, HttpStatus.INTERNAL_SERVER_ERROR));
-		}
 	}
 
 	@Observed

@@ -40,6 +40,7 @@ import com.cinematography.gateway.util.TrustedClientIpResolver;
 @RequiredArgsConstructor
 public class AuthenticationFilter implements GatewayFilter, Ordered {
     private final JwtUtil jwtUtil;
+ private final com.cinematography.gateway.service.SessionValidationService sessions;
     private final ObservationRegistry observationRegistry;
     private final RouteValidator routeValidator;
     private final TrustedClientIpResolver trustedClientIpResolver;
@@ -60,7 +61,8 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 
-        // ✅ FIRST: let Gateway decide if a route exists
+        if(exchange.getRequest().getURI().getPath().startsWith("/internal/")){exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);return exchange.getResponse().setComplete();}
+        // FIRST: let Gateway decide if a route exists
         Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
 
         if (route == null) {
@@ -87,7 +89,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
 
         // Resolve the trusted client IP only for OTP authentication requests.
         String clientIp = null;
-        if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest)) {
+        if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest) || ("GET".equals(serverHttpRequest.getMethod().name()) && "/admin/users/admin/login".equals(serverHttpRequest.getURI().getRawPath()))) {
             try {
                 clientIp = trustedClientIpResolver.resolveClientIp(serverHttpRequest);
             } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -176,7 +178,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
 
         Mono<Void> flow = validateIssuerDomain(resolvedIssuer, tokenIssuer, apiResponse, messages, exchange)
                 .filter(Boolean::booleanValue)
-                .flatMap(valid -> chain.filter(exchange));
+                .flatMap(valid -> sessions.validate(authHeader).flatMap(ok -> { if(ok) return chain.filter(exchange); return handleTokenValidationError(apiResponse,messages,exchange,ApiResponseCode.ERROR_MSG_TOKEN_VALIDATION); }));
 
         return withAuthErrorHandling(flow, exchange, messages);
     }
@@ -192,6 +194,14 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
             List<String> messages) {
 
         return publisher
+                .onErrorResume(org.springframework.web.server.ResponseStatusException.class, ex -> {
+                    if (exchange.getResponse().isCommitted()) return Mono.empty();
+                    ApiResponse<Object> error = new ApiResponse<>();
+                    error.setStatus(CommonResponseCodes.ERROR);
+                    error.setStatusCode(ex.getStatusCode().value());
+                    error.setMessages(List.of(ex.getReason() == null ? "Request failed" : ex.getReason()));
+                    return onErrorTyped(exchange, HttpStatus.valueOf(ex.getStatusCode().value()), error);
+                })
 
                 // ✅ Auth / validation errors BEFORE routing only
                 .onErrorResume(ApiResponseException.class, ex -> {
@@ -249,16 +259,16 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
                     // ✅ Only true pre-routing auth failures reach here
                     messages.clear();
                     messages.add(CommonResponseCodes.ERROR_MSG);
-                    messages.add("Unauthorized");
+                    messages.add("Service temporarily unavailable");
 
                     ApiResponse<Object> errorResponse = new ApiResponse<>();
                     errorResponse.setStatus(CommonResponseCodes.ERROR);
-                    errorResponse.setStatusCode(HttpStatus.UNAUTHORIZED.value());
+                    errorResponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE.value());
                     errorResponse.setMessages(messages);
 
                     return onErrorTyped(
                             exchange,
-                            HttpStatus.UNAUTHORIZED,
+                            HttpStatus.SERVICE_UNAVAILABLE,
                             errorResponse);
                 });
     }

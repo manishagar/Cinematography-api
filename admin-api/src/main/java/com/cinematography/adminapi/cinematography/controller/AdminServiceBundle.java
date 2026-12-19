@@ -12,6 +12,7 @@ import com.cinematography.cust.service.JwtService;
 import lombok.RequiredArgsConstructor;
 
 import com.cinematography.adminapi.cinematography.service.OtpRateLimitService;
+import com.cinematography.adminapi.cinematography.service.SessionAuthenticationService;
 
 @Component
 @RequiredArgsConstructor
@@ -30,5 +31,6 @@ public class AdminServiceBundle {
     public final OtpAuthenticationService otpAuthenticationService;
     
     public final OtpRateLimitService otpRateLimitService;
+     public final SessionAuthenticationService sessions;
 
 }

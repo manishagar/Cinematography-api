@@ -28,7 +28,11 @@ public class RouteValidator {
     private static final Set<String> OTP_PUBLIC_ENDPOINTS = Set.of(
             OTP_BASE_PATH + "/send",
             OTP_BASE_PATH + "/verify",
-            OTP_BASE_PATH + "/resend");
+            OTP_BASE_PATH + "/resend",
+            "/admin/users/admin/password/forgot/send",
+            "/admin/users/admin/password/forgot/resend",
+            "/admin/users/admin/password/forgot/verify",
+            "/admin/users/admin/password/forgot/reset");
 
     // Public Banner endpoints
 
@@ -133,7 +137,8 @@ public class RouteValidator {
 
     public boolean isSecuredAdminRequest(String path) {
 
-        if (EXPIRED_PASSWORD_PATH.equals(path)
+        if (path.startsWith("/admin/users/admin/sessions/") || "/admin/users/admin/session/refresh".equals(path) || "/admin/users/admin/sessions/logout-all".equals(path) || EXPIRED_PASSWORD_PATH.equals(path)
+                || path.startsWith("/admin/users/admin/password/forgot/")
                 || OTP_BASE_PATH.equals(path)
                 || path.startsWith(OTP_BASE_PATH + "/")) {
             return true;
@@ -152,10 +157,11 @@ public class RouteValidator {
     // =====================================================
 
     public boolean isSecured(ServerHttpRequest request) {
+        if ("/admin/users/admin/login".equals(request.getURI().getRawPath())) return !HttpMethod.POST.equals(request.getMethod());
 
         // Allow public expired-password requests
 
-        if (isExpiredPasswordRequest(request)
+        if ((HttpMethod.POST.equals(request.getMethod()) && "/admin/users/admin/session/refresh".equals(request.getURI().getRawPath())) || isExpiredPasswordRequest(request)
                 || isOtpAuthenticationRequest(request)) {
             return false;
         }
@@ -196,8 +202,9 @@ public class RouteValidator {
 
     public boolean isSecuredAdmin(
             ServerHttpRequest request) {
+        if ("/admin/users/admin/login".equals(request.getURI().getRawPath())) return !HttpMethod.POST.equals(request.getMethod());
 
-        if (isExpiredPasswordRequest(request)
+        if ((HttpMethod.POST.equals(request.getMethod()) && "/admin/users/admin/session/refresh".equals(request.getURI().getRawPath())) || isExpiredPasswordRequest(request)
                 || isPublicBannerRequest(request)
                 || isOtpAuthenticationRequest(request)) {
 

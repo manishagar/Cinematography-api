@@ -73,4 +73,37 @@ public class LoginNotificationService {
                     ex);
         }
     }
+
+    @Async("loginMailExecutor")
+    public void sendSecurityAlert(
+            String email,
+            String username,
+            String type,
+            Instant time) {
+
+        String detail = switch (type) {
+            case "PASSWORD_LOCKED" ->
+                "Password login was temporarily locked after repeated incorrect passwords.";
+            case "OTP_BLOCKED" ->
+                "An email OTP challenge was blocked after repeated incorrect codes.";
+            case "NEW_LOGIN" ->
+                "A successful login used an unrecognized IP/browser combination.";
+            default ->
+                "An account security event occurred.";
+        };
+
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setFrom(fromAddress);
+            message.setTo(email);
+            message.setSubject("Shree Vani - Account Security Alert");
+            message.setText(
+                    "Hello " + username + ",\n\n"
+                            + detail + "\nTime: " + FORMATTER.format(time)
+                            + "\nIf this was not you, review your account security and active sessions.");
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.warn("Security alert delivery failed for user '{}'", username, ex);
+        }
+    }
 }

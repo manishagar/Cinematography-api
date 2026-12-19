@@ -1,0 +1,64 @@
+package com.cinematography.adminapi.cinematography.service;
+import java.time.*;
+import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.cinematography.cust.service.JwtService;
+import jakarta.servlet.http.*;
+import lombok.RequiredArgsConstructor;
+@Service @RequiredArgsConstructor
+public class PasswordLoginService {
+ private final JdbcTemplate db;
+ private final LoginRiskService loginRisk;
+ private final CaptchaAttemptGate captchaGate;
+ private final CaptchaVerifier captcha;
+ private final PasswordCredentialService credentials;
+ private final JwtService jwt;
+ private final SessionAuthenticationService sessions;
+ @Value("${microservice.security.session.issuer:localhost}") private String issuer;
+ @Value("${app.password.migrate-on-login:false}") private boolean migrate;
+ public record Result(int status,String message,String token,String username){@Override public String toString(){return "LoginResult[status="+status+"]";}}
+ private record User(long id,String username,String password,String algorithm,boolean enabled,int failures,LocalDateTime locked,LocalDateTime expiry,long role){}
+ private String hash(String s){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
+ private boolean allow(String key,int limit,LocalDateTime now){
+  var rows=db.query("SELECT window_start,attempts FROM dbo.password_login_rate WITH (UPDLOCK,HOLDLOCK) WHERE bucket=?",(r,i)->Map.entry(r.getTimestamp(1).toLocalDateTime(),r.getInt(2)),key);
+  if(rows.isEmpty()){db.update("INSERT dbo.password_login_rate VALUES(?,?,1)",key,now);return true;}
+  var row=rows.getFirst(); if(!row.getKey().plusMinutes(15).isAfter(now)){db.update("UPDATE dbo.password_login_rate SET window_start=?,attempts=1 WHERE bucket=?",now,key);return true;}
+  if(row.getValue()>=limit)return false;
+  db.update("UPDATE dbo.password_login_rate SET attempts=attempts+1 WHERE bucket=?",key);return true;
+ }
+ private void audit(User u,String action,String status){db.update("INSERT dbo.user_session_audit(user_id,username,login_method,action,action_status,created_by) VALUES(?,?,'PASSWORD',?,?,?)",u.id,u.username,action,status,u.username);}
+ @Transactional
+ public Result login(String email,String password,String captchaToken,HttpServletRequest req,HttpServletResponse res){
+  if(!sessions.enabled())return new Result(503,"Session security unavailable",null,null);
+  sessions.checkOrigin(req);
+  if(email==null||email.isBlank()||email.length()>254||password==null||password.isEmpty()||password.length()>1024)return new Result(400,"Invalid login request",null,null);
+  email=email.strip().toLowerCase(Locale.ROOT);
+  LocalDateTime now=LocalDateTime.now(ZoneOffset.UTC);
+  String ip=req.getRemoteAddr(); String forwarded=req.getHeader("X-Client-IP");
+  if(Set.of("127.0.0.1","::1","0:0:0:0:0:0:0:1").contains(ip)&&forwarded!=null&&forwarded.matches("[0-9a-fA-F:.]{1,45}"))ip=forwarded;
+  if(!allow("IP:"+hash(ip),60,now)||!allow("EMAIL:"+hash(email),15,now))return new Result(429,"Too many requests. Try again later.",null,null);
+  if(captchaGate.required(ip,"PASSWORD")&&!captcha.verify(captchaToken))return new Result(428,"CAPTCHA_REQUIRED",null,null);
+  var users=db.query("SELECT user_id,username,password,password_algorithm,password_login_enabled,failed_login_attempts,account_locked_until,expiry,role_id FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE LOWER(TRIM(email))=? AND status='ACTIVE'",(r,i)->new User(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getBoolean(5),r.getInt(6),r.getObject(7,LocalDateTime.class),r.getObject(8,LocalDateTime.class),r.getLong(9)),email);
+  Result invalid=new Result(401,"Invalid email or password.",null,null);
+  if(users.size()!=1)return invalid;
+  User u=users.getFirst();
+  if(!u.enabled||u.role!=1)return invalid;
+  if(u.locked!=null&&u.locked.isAfter(now))return invalid;
+  int failures=u.locked!=null?0:u.failures;
+  if(!credentials.matches(password,u.password,u.algorithm)){
+   int next=failures+1; db.update("UPDATE dbo.users SET failed_login_attempts=?,last_failed_login_at=?,account_locked_until=? WHERE user_id=?",next,now,next>=5?now.plusMinutes(15):null,u.id);loginRisk.failure(u.id,u.username,"PASSWORD",next>=5?"PASSWORD_LOCKED":"INCORRECT_PASSWORD",next>=5);return invalid;
+  }
+  db.update("UPDATE dbo.users SET failed_login_attempts=0,account_locked_until=NULL WHERE user_id=?",u.id);
+  if(u.expiry==null||!u.expiry.isAfter(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))))return new Result(403,"Your password has expired. Please change your password.",null,u.username);
+  if(migrate&&"LEGACY_PBKDF2".equals(u.algorithm))db.update("UPDATE dbo.users SET password=?,password_algorithm='ARGON2ID',password_migrated_at=? WHERE user_id=?",credentials.encode(password),now,u.id);
+  String legacy=jwt.generateToken(u.username,Map.of("iss",issuer,"username",u.username,"roleId",u.role));
+  String token=sessions.start(legacy,"PASSWORD",req,res);
+  db.update("UPDATE dbo.users SET login_dt=?,last_login_method='PASSWORD' WHERE user_id=?",LocalDateTime.now(ZoneId.of("Asia/Kolkata")),u.id);
+  audit(u,"LOGIN_SUCCESS","SUCCESS");return new Result(200,"",token,u.username);
+ }
+}

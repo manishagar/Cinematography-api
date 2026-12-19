@@ -41,6 +41,7 @@ public class OtpTransactionService {
         private final OtpProperties otpProperties;
 
         private final OtpUtil otpUtility;
+        private final LoginRiskService loginRisk;
 
         public record OtpDelivery(
                         String challengeId,
@@ -486,6 +487,8 @@ public class OtpTransactionService {
                         otp.setModifiedBy(SYSTEM);
 
                         otpRepository.save(otp);
+                        boolean blocked = OtpStatus.BLOCKED.name().equals(otp.getOtpStatus());
+                        loginRisk.failure(userId,user.getUsername(),"EMAIL_OTP",blocked?"OTP_BLOCKED":"INCORRECT_OTP",blocked);
 
                         return Optional.empty();
                 }

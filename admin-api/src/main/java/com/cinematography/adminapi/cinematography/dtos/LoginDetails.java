@@ -14,4 +14,8 @@ public class LoginDetails {
     private String username;
 
     private String password;
+
+    private String captchaToken;
+
+    public LoginDetails(String username,String password){this.username=username;this.password=password;}
 }

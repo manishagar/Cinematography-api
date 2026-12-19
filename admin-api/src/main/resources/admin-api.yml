@@ -6,8 +6,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: manishag2006
-    password: cljuqytnnnfnizrz
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
     properties:
       mail:
         smtp:
@@ -28,6 +28,7 @@ spring:
   config:
     import:
       - "classpath:${spring.application.name}-${spring.profiles.active}.yml"
+      - "file:${CINEMATOGRAPHY_CONFIG_DIR}/apis/security-${spring.profiles.active}.yml"
       # Load environment-specific overrides at startup
 
   banner:
@@ -57,6 +58,23 @@ app:
     second-reminder-days: 7
     scheduler-cron: "0 0 * * * *"
     scheduler-zone: Asia/Kolkata
+
+    # Enable automatic migration from legacy PBKDF2 to Argon2id
+    migrate-on-login: false
+    reset-secret: ${PASSWORD_RESET_SECRET}
+  email-verification:
+    secret: ${EMAIL_VERIFICATION_SECRET}
+    cleanup-cron: "0 */5 * * * *"
+  # Package 5
+  captcha:
+    enabled: false
+    secret: ${TURNSTILE_SECRET:}
+    hostname: ${TURNSTILE_HOSTNAME:desktop-2bmnodr}
+    free-attempts: 3
+
+  # Package 6
+  mfa:
+    encryption-key: ${MFA_ENCRYPTION_KEY:}
 
 # OpenAPI contract exposure for consumers and tooling
 springdoc:

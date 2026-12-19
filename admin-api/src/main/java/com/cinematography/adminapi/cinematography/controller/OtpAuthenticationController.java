@@ -23,6 +23,7 @@ import com.cinematography.adminapi.cinematography.dtos.OtpResponseDetails;
 import com.cinematography.adminapi.cinematography.dtos.ResendOtpDetails;
 import com.cinematography.adminapi.cinematography.dtos.SendOtpDetails;
 import com.cinematography.adminapi.cinematography.dtos.VerifyOtpDetails;
+import com.cinematography.adminapi.cinematography.service.SessionAuthenticationService;
 import com.cinematography.adminapi.exception.OtpAuthenticationException;
 import com.cinematography.core.dto.ApiResponse;
 
@@ -42,6 +43,7 @@ import com.cinematography.adminapi.cinematography.config.OtpProperties;
 public class OtpAuthenticationController {
 
     private final AdminServiceBundle adminServiceBundle;
+
 
     private final AdminValidatorBundle adminValidatorBundle;
 
@@ -109,7 +111,7 @@ public class OtpAuthenticationController {
     @Tag(name = "OTP Authentication", description = "Operations for OTP-based authentication")
     @PostMapping(value = "/otp/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<OtpLoginResponseDetails>> verifyOtp(
-            @RequestBody VerifyOtpDetails verifyOtpDetails, HttpServletRequest request) {
+            @RequestBody VerifyOtpDetails verifyOtpDetails, HttpServletRequest request, jakarta.servlet.http.HttpServletResponse servletResponse) {
 
         log.info("OTP verification request received");
 
@@ -131,8 +133,11 @@ public class OtpAuthenticationController {
             validateIpRateLimit(request, true);
 
             OtpLoginResponseDetails response = adminServiceBundle.otpAuthenticationService
-                    .verifyOtp(verifyOtpDetails);
+                    .verifyOtp(
+                            verifyOtpDetails,
+                            trustedClientIpResolver.resolveClientIp(request));
 
+            response.setToken(adminServiceBundle.sessions.start(response.getToken(),"EMAIL_OTP",request,servletResponse));
             List<String> messages = List.of(
                     "Login successful.");
 

@@ -41,6 +41,7 @@ public class AdminService {
 	@Value("${app.password.expiration-days:90}")
 	private int passwordExpirationDays;
 	private final JwtService jwtService;
+ private final SessionAuthenticationService sessions;
 	private final LoginNotificationService loginNotificationService;
 
 	public String findUsersByUP(
@@ -246,7 +247,8 @@ public class AdminService {
 
 		adminUserRepository.save(user);
 
-		return user;
+		sessions.revoke(user.getUsername());
+        return user;
 	}
 
 	@Transactional
@@ -287,7 +289,9 @@ public class AdminService {
 		user.setExpiryEmailSent(false);
 		user.setUpdatedDt(now);
 		user.setModifiedBy(user.getUsername());
-		return adminUserRepository.save(user);
+		AdminUserValue saved = adminUserRepository.save(user);
+        sessions.revoke(saved.getUsername());
+        return saved;
 	}
 
 }

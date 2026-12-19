@@ -21,7 +21,7 @@ public class AdminUserValue {
 	private String username;
 	@JsonIgnore
 	@ToString.Exclude
-	@Column(name = "password", columnDefinition = "varchar(50)")
+	@Column(name = "password", columnDefinition = "varchar(255)")
 	private String password;
 	@Column(name = "name", columnDefinition = "varchar(20)")
 	private String name;
