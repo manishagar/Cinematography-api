@@ -2,8 +2,10 @@ package com.cinematography.adminapi.cinematography.controller;
 
 import org.springframework.stereotype.Component;
 
+import com.cinematography.adminapi.cinematography.service.AccountSecurityService;
 import com.cinematography.adminapi.cinematography.service.AdminService;
 import com.cinematography.adminapi.cinematography.service.BannerDetailsService;
+import com.cinematography.adminapi.cinematography.service.EmailAccountService;
 import com.cinematography.adminapi.cinematography.service.EmailService;
 import com.cinematography.adminapi.cinematography.service.FileManagementService;
 import com.cinematography.adminapi.cinematography.service.OtpAuthenticationService;
@@ -12,6 +14,8 @@ import com.cinematography.cust.service.JwtService;
 import lombok.RequiredArgsConstructor;
 
 import com.cinematography.adminapi.cinematography.service.OtpRateLimitService;
+import com.cinematography.adminapi.cinematography.service.PasswordLoginService;
+import com.cinematography.adminapi.cinematography.service.PasswordRecoveryService;
 import com.cinematography.adminapi.cinematography.service.SessionAuthenticationService;
 
 @Component
@@ -29,8 +33,13 @@ public class AdminServiceBundle {
     public final BannerDetailsService bannerDetailsService;
 
     public final OtpAuthenticationService otpAuthenticationService;
-    
+
     public final OtpRateLimitService otpRateLimitService;
-     public final SessionAuthenticationService sessions;
+    public final SessionAuthenticationService sessions;
+
+    public final PasswordLoginService passwordLogin;
+    public final PasswordRecoveryService passwordRecoveryService;
+    public final AccountSecurityService accountSecurityService;
+    public final EmailAccountService service;
 
 }

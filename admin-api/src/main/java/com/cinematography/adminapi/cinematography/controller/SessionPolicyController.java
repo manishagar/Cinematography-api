@@ -1,12 +1,18 @@
 package com.cinematography.adminapi.cinematography.controller;
-import com.cinematography.adminapi.cinematography.service.SessionAuthenticationService;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
-import java.util.*;
 @RestController @RequiredArgsConstructor
 @RequestMapping("/admin/users/admin/sessions")
 public class SessionPolicyController {
- private final SessionAuthenticationService sessions;
- @GetMapping("/policy") public Map<String,Object> policy(@RequestHeader("Authorization") String bearer){return sessions.policy(bearer);}
- @GetMapping("/audit") public List<Map<String,Object>> audit(@RequestHeader("Authorization") String bearer){return sessions.ownAudit(bearer);}
+    private final AdminServiceBundle adminServiceBundle;
+
+ @GetMapping("/policy") public Map<String,Object> policy(@RequestHeader("Authorization") String bearer){return adminServiceBundle.sessions.policy(bearer);}
+ @GetMapping("/audit") public List<Map<String,Object>> audit(@RequestHeader("Authorization") String bearer){return adminServiceBundle.sessions.ownAudit(bearer);}
 }

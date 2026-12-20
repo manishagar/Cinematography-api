@@ -1298,3 +1298,14 @@ BEGIN CATCH
 
 END CATCH;
 GO
+
+USE CinematographyDB;
+
+ALTER TABLE users
+ALTER COLUMN [password] VARCHAR(255) NOT NULL;
+
+ALTER TABLE users
+ALTER COLUMN [hash] VARCHAR(255) NULL;
+
+ALTER TABLE user_password_history
+ALTER COLUMN password_hash VARCHAR(255) NOT NULL;

@@ -11,16 +11,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @RequestMapping("/admin/users/admin/security")
 public class AccountSecurityController {
- private final AccountSecurityService service;
+private final AdminServiceBundle adminServiceBundle;
  public record Update(Boolean otpLoginEnabled, Boolean loginNotifications,
  @JsonProperty(access=JsonProperty.Access.WRITE_ONLY) String currentPassword) {
   @Override public String toString(){return "SecurityUpdate[redacted]";}
  }
- @GetMapping("/settings") public Object settings(@RequestHeader("Authorization") String token){return service.settings(token);}
+ @GetMapping("/settings") public Object settings(@RequestHeader("Authorization") String token){return adminServiceBundle.accountSecurityService.settings(token);}
  @PutMapping("/settings") public ResponseEntity<?> update(@RequestHeader("Authorization") String token,@RequestBody Update body,HttpServletRequest request){
-  service.checkOrigin(request);
-  var result=service.update(token,body.otpLoginEnabled(),body.loginNotifications(),body.currentPassword());
+  adminServiceBundle.accountSecurityService.checkOrigin(request);
+  var result=adminServiceBundle.accountSecurityService.update(token,body.otpLoginEnabled(),body.loginNotifications(),body.currentPassword());
   return ResponseEntity.status(result.status()).body(java.util.Map.of("message",result.message()));
  }
- @GetMapping("/history") public Object history(@RequestHeader("Authorization") String token){return service.history(token);}
+ @GetMapping("/history") public Object history(@RequestHeader("Authorization") String token){return adminServiceBundle.accountSecurityService.history(token);}
 }

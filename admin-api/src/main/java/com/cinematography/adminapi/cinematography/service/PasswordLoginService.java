@@ -1,4 +1,6 @@
 package com.cinematography.adminapi.cinematography.service;
+import com.cinematography.adminapi.cinematography.util.TrustedClientIpResolver;
+import com.cinematography.adminapi.exception.OtpAuthenticationException;
 import java.time.*;
 import java.util.*;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +14,7 @@ import jakarta.servlet.http.*;
 import lombok.RequiredArgsConstructor;
 @Service @RequiredArgsConstructor
 public class PasswordLoginService {
+ private final TrustedClientIpResolver clientIpResolver;
  private final JdbcTemplate db;
  private final LoginRiskService loginRisk;
  private final CaptchaAttemptGate captchaGate;
@@ -39,8 +42,9 @@ public class PasswordLoginService {
   if(email==null||email.isBlank()||email.length()>254||password==null||password.isEmpty()||password.length()>1024)return new Result(400,"Invalid login request",null,null);
   email=email.strip().toLowerCase(Locale.ROOT);
   LocalDateTime now=LocalDateTime.now(ZoneOffset.UTC);
-  String ip=req.getRemoteAddr(); String forwarded=req.getHeader("X-Client-IP");
-  if(Set.of("127.0.0.1","::1","0:0:0:0:0:0:0:1").contains(ip)&&forwarded!=null&&forwarded.matches("[0-9a-fA-F:.]{1,45}"))ip=forwarded;
+  final String ip;
+  try { ip=clientIpResolver.resolveClientIp(req); }
+  catch(OtpAuthenticationException ex){return new Result(503,"Login service unavailable. Please try again later.",null,null);}
   if(!allow("IP:"+hash(ip),60,now)||!allow("EMAIL:"+hash(email),15,now))return new Result(429,"Too many requests. Try again later.",null,null);
   if(captchaGate.required(ip,"PASSWORD")&&!captcha.verify(captchaToken))return new Result(428,"CAPTCHA_REQUIRED",null,null);
   var users=db.query("SELECT user_id,username,password,password_algorithm,password_login_enabled,failed_login_attempts,account_locked_until,expiry,role_id FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE LOWER(TRIM(email))=? AND status='ACTIVE'",(r,i)->new User(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getBoolean(5),r.getInt(6),r.getObject(7,LocalDateTime.class),r.getObject(8,LocalDateTime.class),r.getLong(9)),email);

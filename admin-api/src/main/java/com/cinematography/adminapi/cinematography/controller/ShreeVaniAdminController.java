@@ -1,15 +1,11 @@
 package com.cinematography.adminapi.cinematography.controller;
 
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 
-import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
@@ -18,7 +14,6 @@ import org.springframework.validation.Errors;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,13 +21,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cinematography.adminapi.cinematography.dtos.ApiResponseCode;
-import com.cinematography.adminapi.cinematography.dtos.ChangePasswordDetails;
-import com.cinematography.adminapi.cinematography.dtos.ExpiredPasswordChangeRequest;
 import com.cinematography.adminapi.cinematography.dtos.FolderContentDetails;
 import com.cinematography.adminapi.cinematography.dtos.FolderDetails;
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
-import com.cinematography.adminapi.cinematography.service.SessionAuthenticationService;
-import com.cinematography.adminapi.exception.PasswordExpiryException;
 import com.cinematography.core.constants.CommonResponseCodes;
 import com.cinematography.core.dto.ApiResponse;
 
@@ -54,11 +45,11 @@ public class ShreeVaniAdminController {
 	private final AdminInfraBundle infra;
 	private final AdminValidatorBundle adminValidatorBundle;
 
-    private final com.cinematography.adminapi.cinematography.service.PasswordLoginService passwordLogin;
+    ;
     public record PasswordRequest(String email,String password,String captchaToken){@Override public String toString(){return "PasswordRequest[redacted]";}}
     @PostMapping("/login")
     public ResponseEntity<?> passwordLogin(@RequestBody PasswordRequest body,HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response){
-        var result=passwordLogin.login(body.email(),body.password(),body.captchaToken(),request,response);
+        var result= adminServiceBundle.passwordLogin.login(body.email(),body.password(),body.captchaToken(),request,response);
         java.util.Map<String,Object> payload=new java.util.HashMap<>();
         payload.put("status",result.status()==200?"SUCCESS":"ERROR");
         payload.put("messages",java.util.List.of(result.message()));

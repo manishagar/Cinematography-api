@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.http.CacheControl;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -130,6 +131,7 @@ public class OtpAuthenticationController {
 
         try {
 
+            adminServiceBundle.sessions.checkOrigin(request);
             validateIpRateLimit(request, true);
 
             OtpLoginResponseDetails response = adminServiceBundle.otpAuthenticationService
@@ -151,6 +153,21 @@ public class OtpAuthenticationController {
         } catch (OtpAuthenticationException ex) {
 
             return buildOtpErrorResponse(ex);
+
+        } catch (ResponseStatusException ex) {
+
+            HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+            if (status == null) return buildInternalErrorResponse();
+            String message = switch (status) {
+                case CONFLICT -> "Session limit reached. Request a new OTP after signing out of another device.";
+                case FORBIDDEN -> "Login is not permitted.";
+                case UNAUTHORIZED -> "Authentication failed.";
+                case SERVICE_UNAVAILABLE -> "Authentication is unavailable.";
+                default -> "Unable to complete login.";
+            };
+            return ResponseEntity.status(status)
+                    .cacheControl(CacheControl.noStore())
+                    .body(ApiResponse.error(List.of(message), status));
 
         } catch (Exception ex) {
 
@@ -268,6 +285,11 @@ public class OtpAuthenticationController {
                 status = HttpStatus.UNAUTHORIZED;
 
                 message = "Invalid or expired OTP. Please try again.";
+            }
+
+            case 428 -> {
+                status = HttpStatus.PRECONDITION_REQUIRED;
+                message = "CAPTCHA_REQUIRED";
             }
 
             case 429 -> {

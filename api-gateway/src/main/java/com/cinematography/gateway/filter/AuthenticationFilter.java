@@ -9,6 +9,7 @@ import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -71,6 +72,13 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
             return chain.filter(exchange);
         }
 
+        // A global adapter and an existing route filter may both invoke this bean.
+        // Exchange attributes are server-side, never supplied by the browser.
+        if (Boolean.TRUE.equals(exchange.getAttribute("cinematography.auth.applied"))) {
+            return chain.filter(exchange);
+        }
+        exchange.getAttributes().put("cinematography.auth.applied", Boolean.TRUE);
+
         // Inject trace headers
         ServerWebExchange mutatedExchange = injectTracingHeaders(exchange);
         ServerHttpRequest serverHttpRequest = mutatedExchange.getRequest();
@@ -87,14 +95,23 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         String issuerName = JwtUtil.getIssuer(serverHttpRequest);
         log.debug("Resolved issuerName={}", issuerName);
 
-        // Resolve the trusted client IP only for OTP authentication requests.
+        // Resolve trusted client IP for authentication and password changes.
         String clientIp = null;
-        if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest) || ("GET".equals(serverHttpRequest.getMethod().name()) && "/admin/users/admin/login".equals(serverHttpRequest.getURI().getRawPath()))) {
+        log.info("IP DEBUG Gateway: route={}, method={}, path={}",
+                route.getId(), serverHttpRequest.getMethod(),
+                serverHttpRequest.getURI().getRawPath());
+        if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest) || (HttpMethod.POST.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/login".equals(serverHttpRequest.getURI().getRawPath()))
+                || routeValidator.isExpiredPasswordRequest(serverHttpRequest)
+                || (HttpMethod.PUT.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/user/changePassword".equals(serverHttpRequest.getURI().getRawPath()))) {
             try {
                 clientIp = trustedClientIpResolver.resolveClientIp(serverHttpRequest);
+                if (!StringUtils.hasText(clientIp)) {
+                    throw new IllegalStateException("Client IP unavailable");
+                }
+                log.info("IP DEBUG Gateway: client IP resolved");
             } catch (IllegalArgumentException | IllegalStateException exception) {
-                log.warn("Unable to resolve trusted OTP client IP");
-                messages.add("OTP authentication is unavailable.");
+                log.warn("Unable to resolve trusted authentication client IP");
+                messages.add("Authentication is unavailable.");
                 apiResponse.setMessages(messages);
                 apiResponse.setStatus(CommonResponseCodes.ERROR);
                 apiResponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE.value());
@@ -118,6 +135,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
                     }
                 })
                 .build();
+
+        log.info("IP DEBUG Gateway: outgoing header count={}",
+                modifiedRequest.getHeaders().getOrEmpty(TrustedClientIpResolver.CLIENT_IP_HEADER).size());
 
         ServerWebExchange finalExchange = mutatedExchange.mutate()
                 .request(modifiedRequest)

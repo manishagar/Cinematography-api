@@ -138,7 +138,6 @@ microservice:
 
       cleanup:
         enabled: true
-        interval-ms: 300000
 
 # Service discovery and registration configuration
 eureka:
@@ -152,5 +151,5 @@ eureka:
 
   client:
     serviceUrl:
-      defaultZone: http://${eureka.instance.hostname}:8761/eureka/
+      defaultZone: http://127.0.0.1:8761/eureka/
       # Eureka server endpoint for service registration

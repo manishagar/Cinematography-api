@@ -1,6 +1,6 @@
 # Server networking, TLS termination, and embedded container configuration
 server:
-  address: 0.0.0.0
+  address: 127.0.0.1
   forward-headers-strategy: none
   port: 8443  # HTTPS listener port for the service
 
@@ -37,11 +37,12 @@ eureka:
 
   client:
     serviceUrl:
-      defaultZone: http://${eureka.instance.hostname}:8761/eureka/
+      defaultZone: http://127.0.0.1:8761/eureka/
       # Eureka server endpoint for service registration
 
-# Direct development access: do not trust client-supplied proxy headers.
+# DEV: Nginx is the trusted local proxy.
 cinematography:
   gateway:
     client-ip:
-      trust-proxy: false
+      trust-proxy: true
+      trusted-proxy-addresses: "127.0.0.1,::1"

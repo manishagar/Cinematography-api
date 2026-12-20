@@ -19,7 +19,7 @@ public class SessionValidationService {
   return client.post().uri(url).header("Authorization",bearer).header("X-Session-Key",key)
    .exchangeToMono(r->r.releaseBody().then(Mono.defer(()->{
     if(r.statusCode().is2xxSuccessful())return Mono.just(true);
-    if(r.statusCode().value()==401 || r.statusCode().value()==403)return Mono.just(false);
+    if(r.statusCode().value()==401)return Mono.just(false);
     return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Session validation unavailable"));
    }))).timeout(Duration.ofSeconds(5)).onErrorMap(e->new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Session validation unavailable",e));
  }

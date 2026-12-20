@@ -38,8 +38,8 @@ spring:
 
           discovery:
             locator:
-              enabled: true
-              # Enables dynamic routing based on Eureka service discovery
+              enabled: false
+              # Use explicitly registered Gateway routes only
 
   http:
     codecs:
@@ -68,7 +68,7 @@ spring:
 cinematography:
   gateway:
     client-ip:
-      trust-proxy: false
+      trust-proxy: true
       trusted-proxy-addresses: "127.0.0.1,::1"
 
     security:
@@ -84,7 +84,7 @@ cinematography:
 # External GUI access configuration
 api:
   gui:
-    baseUrlUI: "https://desktop-2bmnodr,https://127.0.0.1"
+    baseUrlUI: "https://desktop-2bmnodr,https://192.168.0.105"
     # Allowed UI origins for browser-based access
 
 # Application observability: health, metrics, and distributed tracing

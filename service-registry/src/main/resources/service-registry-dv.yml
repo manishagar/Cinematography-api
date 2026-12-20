@@ -19,7 +19,7 @@ eureka:
     # Disabled because this application is the Eureka server itself
 
     serviceUrl:
-      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+      defaultZone: http://127.0.0.1:8761/eureka/
       # Self-referencing registry endpoint
 
   server:

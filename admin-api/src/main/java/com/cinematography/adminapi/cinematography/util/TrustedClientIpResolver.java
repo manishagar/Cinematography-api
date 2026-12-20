@@ -58,7 +58,8 @@ public class TrustedClientIpResolver {
         // Reject missing or duplicate client IP headers.
         if (clientIps.size() != 1) {
 
-            log.warn("Missing or duplicate trusted client IP header");
+            log.warn("Missing or duplicate trusted client IP header: count={}, method={}, path={}, gatewayAddress={}",
+                    clientIps.size(), request.getMethod(), request.getRequestURI(), remoteAddress);
 
             throw unavailableException();
         }
