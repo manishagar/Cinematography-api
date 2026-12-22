@@ -39,6 +39,11 @@ microservice:
   security:
     salt: ${JWT_SALT}
 
+    # Phase 5 - Security Center authorization (development)
+    authentication-settings:
+      admin-ids: "${AUTH_SETTINGS_ADMIN_IDS:1}"
+      writes-enabled: false
+
     jwt:
       secret-key: ${JWT_SECRET_KEY}
       expiration-time: 3600000

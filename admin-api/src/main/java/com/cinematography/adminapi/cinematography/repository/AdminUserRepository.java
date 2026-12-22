@@ -60,4 +60,6 @@ public interface AdminUserRepository extends JpaRepository<AdminUserValue, Long>
             """)
     List<AdminUserValue> findActiveUsersByPhone(
             @Param("phone") String phone);
+    org.springframework.data.domain.Page<AdminUserValue> findByAdminLocked(boolean adminLocked, org.springframework.data.domain.Pageable pageable);
+    long countByStatusAndAdminLocked(String status, boolean adminLocked);
 }

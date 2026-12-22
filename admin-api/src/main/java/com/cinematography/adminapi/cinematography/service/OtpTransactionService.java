@@ -47,7 +47,7 @@ public class OtpTransactionService {
                         String challengeId,
                         String email,
                         String name,
-                        String otp) {
+                        String otp, OtpPolicyService.Policy policy, LocalDateTime expiresAt) {
 
                 @Override
                 public String toString() {
@@ -70,7 +70,7 @@ public class OtpTransactionService {
         @Transactional
         public Optional<OtpDelivery> createOtp(
                         String email,
-                        String previousChallengeId) {
+                        String previousChallengeId, OtpPolicyService.Policy policy) {
 
                 if (!otpProperties.isEnabled()
                                 || !otpProperties.isEmailEnabled()) {
@@ -174,11 +174,7 @@ public class OtpTransactionService {
                 // Enforce resend cooldown.
                 if (latestOtp.isPresent()) {
 
-                        LocalDateTime nextAllowedTime = latestOtp.get()
-                                        .getCreatedAt()
-                                        .plusSeconds(
-                                                        otpProperties
-                                                                        .getResendIntervalSeconds());
+                        LocalDateTime nextAllowedTime = latestOtp.get().getResendAvailableAt() != null ? latestOtp.get().getResendAvailableAt() : latestOtp.get().getCreatedAt().plusSeconds(otpProperties.getResendIntervalSeconds());
 
                         if (now.isBefore(nextAllowedTime)) {
 
@@ -195,9 +191,9 @@ public class OtpTransactionService {
                                                 PURPOSE,
                                                 oneHourAgo);
 
-                if (requestCount >= otpProperties.getMaxRequestsPerHour()) {
+                if (requestCount >= policy.hourlyLimit()) {
 
-                        log.debug("OTP rejected: Hourly request limit reached. Count: {}, Maximum: {}", requestCount, otpProperties.getMaxRequestsPerHour());
+                        log.debug("OTP rejected: Hourly request limit reached. Count: {}, Maximum: {}", requestCount, policy.hourlyLimit());
                         return Optional.empty();
                 }
 
@@ -206,7 +202,7 @@ public class OtpTransactionService {
                                 PURPOSE,
                                 oneHourAgo);
 
-                if (failedAttempts >= otpProperties.getMaxAttempts()) {
+                if (failedAttempts >= policy.maxAttempts()) {
 
                         log.debug("OTP rejected: Maximum failed verification attempts reached. Count: {}", failedAttempts);
                         return Optional.empty();
@@ -229,7 +225,7 @@ public class OtpTransactionService {
 
                 otpRepository.saveAll(activeOtps);
 
-                String otp = otpUtility.generateOtp();
+                String otp = otpUtility.generateOtp(policy.length());
 
                 String challengeId = otpUtility.generateChallengeId();
 
@@ -252,11 +248,12 @@ public class OtpTransactionService {
                                 .destinationHash(destinationHash)
                                 .otpStatus(OtpStatus.PENDING.name())
                                 .attemptCount(0)
+                                .otpLength(policy.length()).policyVersion(policy.version()).resendAvailableAt(now.plusSeconds(policy.resendSeconds()))
                                 .maxAttempts(
-                                                otpProperties.getMaxAttempts())
+                                                policy.maxAttempts())
                                 .expiresAt(
                                                 now.plusMinutes(
-                                                                otpProperties.getExpiryMinutes()))
+                                                                policy.expiryMinutes()))
                                 .build();
 
                 otpValue.setCreatedAt(now);
@@ -270,7 +267,7 @@ public class OtpTransactionService {
                                                 challengeId,
                                                 user.getEmail(),
                                                 user.getName(),
-                                                otp));
+                                                otp, policy, otpValue.getExpiresAt()));
         }
 
         /**
@@ -453,7 +450,7 @@ public class OtpTransactionService {
                                 now.minusHours(1));
 
                 if (otp.getAttemptCount() >= otp.getMaxAttempts()
-                                || failedAttempts >= otpProperties.getMaxAttempts()) {
+                                || failedAttempts >= otp.getMaxAttempts()) {
 
                         updateStatus(
                                         otp,
@@ -463,7 +460,7 @@ public class OtpTransactionService {
                         return Optional.empty();
                 }
 
-                boolean validOtp = otpUtility.verifyOtp(
+                boolean validOtp = details.getOtp() != null && details.getOtp().length() == (otp.getOtpLength() == null ? otpProperties.getLength() : otp.getOtpLength()) && otpUtility.verifyOtp(
                                 details.getOtp(),
                                 otp.getChallengeId(),
                                 userId,
@@ -476,7 +473,7 @@ public class OtpTransactionService {
                                         otp.getAttemptCount() + 1);
 
                         if (otp.getAttemptCount() >= otp.getMaxAttempts()
-                                        || failedAttempts + 1 >= otpProperties.getMaxAttempts()) {
+                                        || failedAttempts + 1 >= otp.getMaxAttempts()) {
 
                                 otp.setOtpStatus(
                                                 OtpStatus.BLOCKED.name());
@@ -524,6 +521,7 @@ public class OtpTransactionService {
                         AdminUserValue user,
                         LocalDateTime now) {
 
+                if (user.isAdminLocked() || user.isForcePasswordChange()) return false;
                 if (!"ACTIVE".equals(user.getStatus())) {
 
                         log.debug("OTP rejected: User is not active");

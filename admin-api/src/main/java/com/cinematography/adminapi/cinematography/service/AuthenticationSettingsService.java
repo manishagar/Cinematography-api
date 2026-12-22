@@ -1,0 +1,75 @@
+package com.cinematography.adminapi.cinematography.service;
+
+import java.util.*;
+import java.time.*;
+import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import lombok.RequiredArgsConstructor;
+import com.cinematography.adminapi.cinematography.dtos.*;
+import com.cinematography.adminapi.cinematography.entities.*;
+import com.cinematography.adminapi.cinematography.repository.*;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.Validator;
+import org.springframework.transaction.support.*;
+import org.springframework.data.domain.Page;
+import org.springframework.dao.OptimisticLockingFailureException;
+import com.cinematography.adminapi.cinematography.validator.*;
+@Service @RequiredArgsConstructor
+public class AuthenticationSettingsService {
+    private final AuthenticationSettingsRepository repository;
+    private final AuthenticationSettingsMapper mapper;
+    private final AuthenticationSettingsHistoryService history;
+    private final AuthenticationSettingsCacheService cache;
+    private final AuthenticationPolicyImpactService impact;
+    private final AuthenticationSettingsAccessService access;
+    private final AuthenticationSettingsValidator validator;
+    private final AuthenticationSettingsRestoreValidator restoreValidator;
+    private AuthenticationSettingsValue load() { return repository.findById(1L).orElseThrow(AuthenticationSettingsException::unavailable); }
+    private void validate(Object body,Validator v) {
+        if(body==null) throw AuthenticationSettingsException.invalid();
+        var errors=new BeanPropertyBindingResult(body,"authenticationSettings"); v.validate(body,errors);
+        if(errors.hasErrors()) throw new AuthenticationSettingsException(HttpStatus.BAD_REQUEST,"Invalid fields: "+errors.getFieldErrors().stream().map(e->e.getField()).distinct().collect(java.util.stream.Collectors.joining(", ")));
+    }
+    private void version(AuthenticationSettingsValue current,Long expected) {
+        if(!Objects.equals(current.getSettingsVersion(),expected)) throw AuthenticationSettingsException.conflict();
+    }
+    @Transactional public AuthenticationSettingsDetails current(String bearer) { access.read(bearer); return mapper.details(load()); }
+    @Transactional public AuthenticationSettingsHistoryDetails defaults(String bearer) {
+        access.read(bearer); var dto=new AuthenticationSettingsHistoryDetails(); org.springframework.beans.BeanUtils.copyProperties(history.version(0),dto); return dto;
+    }
+    @Transactional public Page<AuthenticationSettingsHistoryDetails> history(String bearer,int page,int size) { access.read(bearer); return history.page(page,size); }
+    @Transactional public AuthenticationSettingsHistoryDetails historyVersion(String bearer,long version) {
+        access.read(bearer); if(version<0) throw AuthenticationSettingsException.invalid();
+        var dto=new AuthenticationSettingsHistoryDetails(); org.springframework.beans.BeanUtils.copyProperties(history.version(version),dto); return dto;
+    }
+    @Transactional public AuthenticationPolicyImpactDetails preview(String bearer,AuthenticationSettingsUpdateDetails body) {
+        access.read(bearer); validate(body,validator); var current=load(); version(current,body.getExpectedVersion()); return impact.preview(current,body);
+    }
+    @Transactional(noRollbackFor=AuthenticationSettingsException.ReauthenticationFailed.class)
+    public AuthenticationSettingsDetails update(String bearer,String password,HttpServletRequest request,AuthenticationSettingsUpdateDetails body) {
+        var actor=access.write(bearer,password,request); validate(body,validator); return persist(load(),body,actor,null);
+    }
+    @Transactional(noRollbackFor=AuthenticationSettingsException.ReauthenticationFailed.class)
+    public AuthenticationSettingsDetails restore(String bearer,String password,HttpServletRequest request,AuthenticationSettingsRestoreDetails body) {
+        var actor=access.write(bearer,password,request); validate(body,restoreValidator); var current=load(); version(current,body.getExpectedVersion());
+        var next=history.restoreRequest(body.getRestoreVersion(),body.getExpectedVersion(),body.getChangeReason()); validate(next,validator); return persist(current,next,actor,body.getRestoreVersion());
+    }
+    @Transactional public AuthenticationPolicyImpactDetails restorePreview(String bearer,AuthenticationSettingsRestoreDetails body) {
+        access.read(bearer); validate(body,restoreValidator); var current=load(); version(current,body.getExpectedVersion());
+        var next=history.restoreRequest(body.getRestoreVersion(),body.getExpectedVersion(),body.getChangeReason()); validate(next,validator); return impact.preview(current,next);
+    }
+    private AuthenticationSettingsDetails persist(AuthenticationSettingsValue current,AuthenticationSettingsUpdateDetails body,AuthenticationSettingsAccessService.Actor actor,Long restored) {
+        version(current,body.getExpectedVersion()); var changed=mapper.changed(current,body); if(changed.isEmpty()) throw AuthenticationSettingsException.conflict();
+        long previous=current.getSettingsVersion(); String before=history.snapshot();
+        mapper.apply(body,current); current.setModifiedAt(LocalDateTime.now(ZoneOffset.UTC)); current.setModifiedBy(actor.username()); current.setChangeReason(body.getChangeReason().strip());
+        try { repository.saveAndFlush(current); } catch(OptimisticLockingFailureException ex) { throw AuthenticationSettingsException.conflict(); }
+        long next=current.getSettingsVersion(); if(next!=previous+1) throw AuthenticationSettingsException.conflict();
+        history.append(previous,next,before,history.snapshot(),changed,restored,actor,current.getChangeReason());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){ @Override public void afterCommit(){cache.invalidate();} });
+        return mapper.details(current);
+    }
+}
+

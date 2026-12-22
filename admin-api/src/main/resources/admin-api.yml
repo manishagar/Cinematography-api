@@ -50,6 +50,15 @@ banner:
     max-file-size: 10MB
 
 app:
+  # Batch 7 - Session policy reconciliation
+  session:
+    reconciliation-enabled: false
+    reconciliation-delay-ms: 60000
+
+  # Batch 8 - Trusted device maintenance
+  trusted-devices:
+    cleanup-delay-ms: 300000
+
   mail:
     from: ${MAIL_FROM:${spring.mail.username}}
   password:

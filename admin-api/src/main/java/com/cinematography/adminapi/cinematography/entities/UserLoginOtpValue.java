@@ -79,4 +79,14 @@ public class UserLoginOtpValue extends AuditValue {
 
     @Column(name = "consumed_at")
     private LocalDateTime consumedAt;
+
+    @Column(name = "otp_length")
+    private Integer otpLength;
+
+    @Column(name = "policy_version")
+    private Long policyVersion;
+
+    @Column(name = "resend_available_at")
+    private LocalDateTime resendAvailableAt;
+
 }

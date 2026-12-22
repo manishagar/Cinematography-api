@@ -111,4 +111,26 @@ public class AdminUserValue {
 
 	@Column(name = "last_login_method", length = 20)
 	private String lastLoginMethod;
+
+    @Column(name = "admin_locked", nullable = false)
+    private boolean adminLocked;
+
+    @Column(name = "admin_locked_at")
+    private LocalDateTime adminLockedAt;
+
+    @Column(name = "admin_locked_by")
+    private Long adminLockedBy;
+
+    @Column(name = "admin_lock_reason", columnDefinition = "nvarchar(500)")
+    private String adminLockReason;
+
+    @Column(name = "force_password_change", nullable = false)
+    private boolean forcePasswordChange;
+
+    @Column(name = "force_password_change_at")
+    private LocalDateTime forcePasswordChangeAt;
+
+    @Column(name = "force_password_change_by")
+    private Long forcePasswordChangeBy;
+
 }

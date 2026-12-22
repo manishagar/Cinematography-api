@@ -71,7 +71,11 @@ public class OtpUtil {
      */
     public String generateOtp() {
 
-        int length = otpProperties.getLength();
+        return generateOtp(otpProperties.getLength());
+    }
+
+    public String generateOtp(int length) {
+        if (length < 6 || length > 8) throw new IllegalArgumentException("Invalid OTP length");
 
         StringBuilder otp = new StringBuilder(length);
 
@@ -180,7 +184,7 @@ public class OtpUtil {
     public boolean isValidOtpFormat(String otp) {
 
         return otp != null
-                && otp.length() == otpProperties.getLength()
+                && otp.length() >= 6 && otp.length() <= 8
                 && otp.matches("[0-9]+");
     }
 

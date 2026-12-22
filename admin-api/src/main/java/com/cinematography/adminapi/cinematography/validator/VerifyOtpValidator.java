@@ -83,7 +83,7 @@ public class VerifyOtpValidator implements Validator {
             return;
         }
 
-        if (!otpUtil.isValidOtpFormat(otp)) {
+        if (!otp.matches("[0-9]{6,8}")) {
 
             errors.rejectValue(
                     "otp",

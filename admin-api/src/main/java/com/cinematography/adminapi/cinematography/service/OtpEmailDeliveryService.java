@@ -30,11 +30,15 @@ public class OtpEmailDeliveryService {
 
         try {
 
+            if (!java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")).isBefore(delivery.expiresAt())) {
+                updateDeliveryStatus(delivery.challengeId(), false);
+                return;
+            }
             emailService.sendLoginOtpEmail(
                     delivery.email(),
                     delivery.name(),
                     delivery.otp(),
-                    otpProperties.getExpiryMinutes());
+                    delivery.policy().expiryMinutes());
 
             delivered = true;
 

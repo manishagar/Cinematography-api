@@ -67,4 +67,6 @@ public interface UserLoginOtpRepository
                         @Param("userId") Long userId,
                         @Param("purpose") String purpose,
                         @Param("fromDate") LocalDateTime fromDate);
+    List<UserLoginOtpValue> findByOtpStatusInAndExpiresAtLessThanEqualOrderByExpiresAtAscOtpIdAsc(
+        List<String> statuses, LocalDateTime cutoff, org.springframework.data.domain.Pageable pageable);
 }

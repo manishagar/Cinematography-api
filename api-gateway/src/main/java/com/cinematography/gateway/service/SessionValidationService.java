@@ -15,7 +15,7 @@ public class SessionValidationService {
  private final WebClient client=WebClient.create();
  @PostConstruct void check(){if(enabled && key.length()<32) throw new IllegalStateException("SESSION_INTERNAL_KEY must contain at least 32 characters");}
  public Mono<Boolean> validate(String bearer){
-  if(!enabled)return Mono.just(true);
+  if(!enabled)return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Session validation required"));
   return client.post().uri(url).header("Authorization",bearer).header("X-Session-Key",key)
    .exchangeToMono(r->r.releaseBody().then(Mono.defer(()->{
     if(r.statusCode().is2xxSuccessful())return Mono.just(true);

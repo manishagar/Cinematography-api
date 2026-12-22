@@ -1309,3 +1309,284 @@ ALTER COLUMN [hash] VARCHAR(255) NULL;
 
 ALTER TABLE user_password_history
 ALTER COLUMN password_hash VARCHAR(255) NOT NULL;
+
+USE [CinematographyDB];
+GO
+SET XACT_ABORT ON;
+GO
+BEGIN TRY
+    BEGIN TRANSACTION;
+    IF OBJECT_ID(N'users', N'U') IS NULL
+        THROW 50010, 'Existing users table not found.', 1;
+
+    IF COL_LENGTH(N'users', 'admin_locked') IS NULL
+        ALTER TABLE [users] ADD [admin_locked] bit NOT NULL
+            CONSTRAINT [DF_users_admin_locked] DEFAULT (0) WITH VALUES;
+    IF COL_LENGTH(N'users', 'admin_locked_at') IS NULL
+        ALTER TABLE [users] ADD [admin_locked_at] datetime2(6) NULL;
+    IF COL_LENGTH(N'users', 'admin_locked_by') IS NULL
+        ALTER TABLE [users] ADD [admin_locked_by] bigint NULL;
+    IF COL_LENGTH(N'users', 'admin_lock_reason') IS NULL
+        ALTER TABLE [users] ADD [admin_lock_reason] nvarchar(500) NULL;
+    IF COL_LENGTH(N'users', 'force_password_change') IS NULL
+        ALTER TABLE [users] ADD [force_password_change] bit NOT NULL
+            CONSTRAINT [DF_users_force_password_change] DEFAULT (0) WITH VALUES;
+    IF COL_LENGTH(N'users', 'force_password_change_at') IS NULL
+        ALTER TABLE [users] ADD [force_password_change_at] datetime2(6) NULL;
+    IF COL_LENGTH(N'users', 'force_password_change_by') IS NULL
+        ALTER TABLE [users] ADD [force_password_change_by] bigint NULL;
+
+    -- Validate metadata, including columns that existed before this migration.
+    IF EXISTS (
+        SELECT 1 FROM (VALUES
+            ('admin_locked', 'bit', 1, 0, 0),
+            ('admin_locked_at', 'datetime2', 8, 6, 1),
+            ('admin_locked_by', 'bigint', 8, 0, 1),
+            ('admin_lock_reason', 'nvarchar', 1000, 0, 1),
+            ('force_password_change', 'bit', 1, 0, 0),
+            ('force_password_change_at', 'datetime2', 8, 6, 1),
+            ('force_password_change_by', 'bigint', 8, 0, 1)
+        ) AS e(column_name, type_name, max_length, scale_value, nullable_value)
+        LEFT JOIN sys.columns c ON c.object_id = OBJECT_ID(N'users')
+            AND c.name = e.column_name
+        WHERE c.column_id IS NULL OR TYPE_NAME(c.user_type_id) <> e.type_name
+            OR c.max_length <> e.max_length OR c.scale <> e.scale_value
+            OR c.is_nullable <> e.nullable_value
+    ) THROW 50011, 'Existing security column definition differs from expected schema.', 1;
+
+    -- Dynamic SQL compiles after the new columns have been added.
+    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+        WHERE parent_object_id = OBJECT_ID(N'users')
+          AND name = N'CK_users_admin_lock_details')
+        EXEC(N'ALTER TABLE users WITH CHECK ADD CONSTRAINT CK_users_admin_lock_details
+            CHECK (admin_locked = 0 OR (admin_locked_at IS NOT NULL
+                AND admin_locked_by IS NOT NULL AND admin_lock_reason IS NOT NULL
+                AND LEN(LTRIM(RTRIM(admin_lock_reason))) > 0));');
+
+    IF NOT EXISTS (SELECT 1 FROM sys.check_constraints
+        WHERE parent_object_id = OBJECT_ID(N'users')
+          AND name = N'CK_users_force_password_change_details')
+        EXEC(N'ALTER TABLE users WITH CHECK ADD CONSTRAINT CK_users_force_password_change_details
+            CHECK (force_password_change = 0 OR (force_password_change_at IS NOT NULL
+                AND force_password_change_by IS NOT NULL));');
+
+    COMMIT TRANSACTION;
+    PRINT 'Step 5.3.4 completed successfully.';
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+GO
+
+-- Verification: no credentials or password hashes are selected.
+SELECT c.name AS column_name, TYPE_NAME(c.user_type_id) AS data_type,
+       c.max_length, c.scale, c.is_nullable, d.definition AS default_value
+FROM sys.columns c
+LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+WHERE c.object_id = OBJECT_ID(N'users')
+  AND c.name IN ('admin_locked','admin_locked_at','admin_locked_by','admin_lock_reason',
+                 'force_password_change','force_password_change_at','force_password_change_by')
+ORDER BY c.column_id;
+
+SELECT name, definition, is_disabled, is_not_trusted
+FROM sys.check_constraints
+WHERE parent_object_id = OBJECT_ID(N'users')
+  AND name IN ('CK_users_admin_lock_details','CK_users_force_password_change_details');
+
+SELECT COUNT_BIG(*) AS total_users,
+       COUNT_BIG(CASE WHEN admin_locked = 1 THEN 1 END) AS administratively_locked_users,
+       COUNT_BIG(CASE WHEN force_password_change = 1 THEN 1 END) AS forced_password_change_users
+FROM users;
+GO
+
+
+USE [CinematographyDB];
+GO
+SET XACT_ABORT ON;
+GO
+BEGIN TRY
+ BEGIN TRANSACTION;
+
+ IF OBJECT_ID(N'users', N'U') IS NULL THROW 50020, 'Missing users', 1;
+
+ IF OBJECT_ID(N'user_login_otp', N'U') IS NULL THROW 50020, 'Missing user_login_otp', 1;
+
+ IF OBJECT_ID(N'user_login_devices', N'U') IS NULL THROW 50020, 'Missing user_login_devices', 1;
+
+ IF OBJECT_ID(N'user_mfa', N'U') IS NULL THROW 50020, 'Missing user_mfa', 1;
+
+ IF OBJECT_ID(N'user_mfa_challenges', N'U') IS NULL THROW 50020, 'Missing user_mfa_challenges', 1;
+
+ IF OBJECT_ID(N'user_mfa_recovery_codes', N'U') IS NULL THROW 50020, 'Missing user_mfa_recovery_codes', 1;
+
+ IF OBJECT_ID(N'user_password_history', N'U') IS NULL THROW 50020, 'Missing user_password_history', 1;
+
+ IF OBJECT_ID(N'password_reset_tokens', N'U') IS NULL THROW 50020, 'Missing password_reset_tokens', 1;
+
+ IF OBJECT_ID(N'user_email_change_requests', N'U') IS NULL THROW 50020, 'Missing user_email_change_requests', 1;
+
+ IF OBJECT_ID(N'user_sessions', N'U') IS NULL THROW 50020, 'Missing user_sessions', 1;
+
+ IF OBJECT_ID(N'refresh_tokens', N'U') IS NULL THROW 50020, 'Missing refresh_tokens', 1;
+
+ IF OBJECT_ID(N'user_session_audit', N'U') IS NULL THROW 50020, 'Missing user_session_audit', 1;
+
+-- 5.3.5 OTP snapshots; preserve legacy NULLs
+
+ IF COL_LENGTH(N'user_login_otp', 'otp_length') IS NULL
+  ALTER TABLE [user_login_otp] ADD [otp_length] int NULL;
+
+ IF COL_LENGTH(N'user_login_otp', 'policy_version') IS NULL
+  ALTER TABLE [user_login_otp] ADD [policy_version] bigint NULL;
+
+ IF COL_LENGTH(N'user_login_otp', 'resend_available_at') IS NULL
+  ALTER TABLE [user_login_otp] ADD [resend_available_at] datetime2(6) NULL;
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_login_otp') AND name=N'CK_otp_snapshot_length')
+  EXEC(N'ALTER TABLE [user_login_otp] WITH CHECK ADD CONSTRAINT [CK_otp_snapshot_length] CHECK (otp_length IS NULL OR otp_length BETWEEN 6 AND 8);');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_login_otp') AND name=N'CK_otp_snapshot_version')
+  EXEC(N'ALTER TABLE [user_login_otp] WITH CHECK ADD CONSTRAINT [CK_otp_snapshot_version] CHECK (policy_version IS NULL OR policy_version >= 0);');
+
+-- 5.3.6 separate trusted credentials; known devices unchanged
+ IF OBJECT_ID(N'user_trusted_devices',N'U') IS NULL
+ BEGIN
+ CREATE TABLE user_trusted_devices (
+ trusted_device_id bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+ user_id bigint NOT NULL,
+ device_name nvarchar(150) NOT NULL,
+ device_hash char(64) NOT NULL,
+ trust_token_hash char(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
+ trusted_at datetime2(6) NOT NULL DEFAULT SYSUTCDATETIME(),
+ trust_expires_at datetime2(6) NOT NULL,
+ last_used_at datetime2(6) NULL,
+ ip_address varchar(45) NULL,
+ user_agent nvarchar(1000) NULL,
+ revoked_at datetime2(6) NULL,
+ revoked_by bigint NULL,
+ revocation_reason nvarchar(500) NULL,
+ created_by varchar(50) NOT NULL,
+ CONSTRAINT FK_trusted_devices_user FOREIGN KEY(user_id) REFERENCES users(user_id),
+ CONSTRAINT UQ_trusted_devices_token UNIQUE(trust_token_hash),
+ CONSTRAINT CK_trusted_devices_expiry CHECK(trust_expires_at > trusted_at),
+ CONSTRAINT CK_trusted_devices_revocation CHECK(revoked_at IS NULL OR (revocation_reason IS NOT NULL AND LEN(LTRIM(RTRIM(revocation_reason))) > 0))
+ );
+ END;
+
+-- 5.3.7 MFA
+
+ IF COL_LENGTH(N'user_mfa', 'enabled_at') IS NULL
+  ALTER TABLE [user_mfa] ADD [enabled_at] datetime2(6) NULL;
+
+ IF COL_LENGTH(N'user_mfa', 'disabled_at') IS NULL
+  ALTER TABLE [user_mfa] ADD [disabled_at] datetime2(6) NULL;
+
+ IF COL_LENGTH(N'user_mfa', 'modified_at') IS NULL
+  ALTER TABLE [user_mfa] ADD [modified_at] datetime2(6) NULL;
+
+ IF COL_LENGTH(N'user_mfa', 'modified_by') IS NULL
+  ALTER TABLE [user_mfa] ADD [modified_by] varchar(50) NULL;
+
+ IF COL_LENGTH(N'user_mfa_challenges', 'max_attempts') IS NULL
+  ALTER TABLE [user_mfa_challenges] ADD [max_attempts] int NOT NULL CONSTRAINT DF_mfa_challenge_max_attempts DEFAULT (5) WITH VALUES;
+
+ IF COL_LENGTH(N'user_mfa_challenges', 'policy_version') IS NULL
+  ALTER TABLE [user_mfa_challenges] ADD [policy_version] bigint NULL;
+
+ IF COL_LENGTH(N'user_mfa_challenges', 'created_at') IS NULL
+  ALTER TABLE [user_mfa_challenges] ADD [created_at] datetime2(6) NULL;
+
+ IF COL_LENGTH(N'user_mfa_challenges', 'consumed_at') IS NULL
+  ALTER TABLE [user_mfa_challenges] ADD [consumed_at] datetime2(6) NULL;
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_mfa_challenges') AND name=N'CK_mfa_challenge_dynamic_attempts')
+  EXEC(N'ALTER TABLE [user_mfa_challenges] WITH CHECK ADD CONSTRAINT [CK_mfa_challenge_dynamic_attempts] CHECK (max_attempts BETWEEN 3 AND 10 AND attempts BETWEEN 0 AND max_attempts);');
+
+ IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_mfa_challenges') AND name=N'CK_mfa_challenge_attempts') ALTER TABLE user_mfa_challenges DROP CONSTRAINT CK_mfa_challenge_attempts;
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_mfa_challenges') AND name=N'CK_mfa_challenge_policy_version')
+  EXEC(N'ALTER TABLE [user_mfa_challenges] WITH CHECK ADD CONSTRAINT [CK_mfa_challenge_policy_version] CHECK (policy_version IS NULL OR policy_version >= 0);');
+
+ IF COL_LENGTH(N'user_mfa_recovery_codes', 'created_at') IS NULL
+  ALTER TABLE [user_mfa_recovery_codes] ADD [created_at] datetime2(6) NULL;
+
+ IF COL_LENGTH(N'user_mfa_recovery_codes', 'revoked_at') IS NULL
+  ALTER TABLE [user_mfa_recovery_codes] ADD [revoked_at] datetime2(6) NULL;
+
+-- 5.3.8 recovery snapshots; keep existing history and email tables
+
+ IF COL_LENGTH(N'password_reset_tokens', 'max_attempts') IS NULL
+  ALTER TABLE [password_reset_tokens] ADD [max_attempts] int NOT NULL CONSTRAINT DF_password_reset_max_attempts DEFAULT (5) WITH VALUES;
+
+ IF COL_LENGTH(N'password_reset_tokens', 'otp_length') IS NULL
+  ALTER TABLE [password_reset_tokens] ADD [otp_length] int NULL;
+
+ IF COL_LENGTH(N'password_reset_tokens', 'policy_version') IS NULL
+  ALTER TABLE [password_reset_tokens] ADD [policy_version] bigint NULL;
+
+ IF COL_LENGTH(N'password_reset_tokens', 'resend_available_at') IS NULL
+  ALTER TABLE [password_reset_tokens] ADD [resend_available_at] datetime2(6) NULL;
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'password_reset_tokens') AND name=N'CK_password_reset_dynamic_attempts')
+  EXEC(N'ALTER TABLE [password_reset_tokens] WITH CHECK ADD CONSTRAINT [CK_password_reset_dynamic_attempts] CHECK (max_attempts BETWEEN 3 AND 10 AND attempts BETWEEN 0 AND max_attempts);');
+
+ IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'password_reset_tokens') AND name=N'CK_password_reset_attempts') ALTER TABLE [password_reset_tokens] DROP CONSTRAINT CK_password_reset_attempts;
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'password_reset_tokens') AND name=N'CK_password_reset_tokens_otp_length')
+  EXEC(N'ALTER TABLE [password_reset_tokens] WITH CHECK ADD CONSTRAINT [CK_password_reset_tokens_otp_length] CHECK (otp_length IS NULL OR otp_length BETWEEN 6 AND 8);');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'password_reset_tokens') AND name=N'CK_password_reset_tokens_policy_version')
+  EXEC(N'ALTER TABLE [password_reset_tokens] WITH CHECK ADD CONSTRAINT [CK_password_reset_tokens_policy_version] CHECK (policy_version IS NULL OR policy_version >= 0);');
+
+ IF COL_LENGTH(N'user_email_change_requests', 'otp_length') IS NULL
+  ALTER TABLE [user_email_change_requests] ADD [otp_length] int NULL;
+
+ IF COL_LENGTH(N'user_email_change_requests', 'policy_version') IS NULL
+  ALTER TABLE [user_email_change_requests] ADD [policy_version] bigint NULL;
+
+ IF COL_LENGTH(N'user_email_change_requests', 'resend_available_at') IS NULL
+  ALTER TABLE [user_email_change_requests] ADD [resend_available_at] datetime2(6) NULL;
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_email_change_requests') AND name=N'CK_user_email_change_requests_otp_length')
+  EXEC(N'ALTER TABLE [user_email_change_requests] WITH CHECK ADD CONSTRAINT [CK_user_email_change_requests_otp_length] CHECK (otp_length IS NULL OR otp_length BETWEEN 6 AND 8);');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'user_email_change_requests') AND name=N'CK_user_email_change_requests_policy_version')
+  EXEC(N'ALTER TABLE [user_email_change_requests] WITH CHECK ADD CONSTRAINT [CK_user_email_change_requests_policy_version] CHECK (policy_version IS NULL OR policy_version >= 0);');
+
+-- 5.3.9 existing session and refresh schema retained
+-- 5.3.10 additional indexes; existing named indexes retained
+
+ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'user_trusted_devices') AND name=N'IX_trusted_devices_user')
+  EXEC(N'CREATE NONCLUSTERED INDEX [IX_trusted_devices_user] ON [user_trusted_devices] (user_id, revoked_at, trust_expires_at) ;');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'user_trusted_devices') AND name=N'IX_trusted_devices_expiry')
+  EXEC(N'CREATE NONCLUSTERED INDEX [IX_trusted_devices_expiry] ON [user_trusted_devices] (trust_expires_at) ;');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'user_mfa_challenges') AND name=N'IX_mfa_challenges_expiry')
+  EXEC(N'CREATE NONCLUSTERED INDEX [IX_mfa_challenges_expiry] ON [user_mfa_challenges] (expires_at) ;');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'user_mfa_challenges') AND name=N'IX_mfa_challenges_user')
+  EXEC(N'CREATE NONCLUSTERED INDEX [IX_mfa_challenges_user] ON [user_mfa_challenges] (user_id, consumed, expires_at) ;');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'user_mfa_recovery_codes') AND name=N'IX_mfa_recovery_available')
+  EXEC(N'CREATE NONCLUSTERED INDEX [IX_mfa_recovery_available] ON [user_mfa_recovery_codes] (user_id, revoked_at, used_at) ;');
+
+ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'refresh_tokens') AND name=N'UX_refresh_tokens_active_session')
+  EXEC(N'CREATE UNIQUE NONCLUSTERED INDEX [UX_refresh_tokens_active_session] ON [refresh_tokens] (session_id) WHERE token_status = ''ACTIVE'';');
+
+ COMMIT TRANSACTION;
+ PRINT 'Steps 5.3.5 through 5.3.10 migration completed.';
+END TRY
+BEGIN CATCH
+ IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+ THROW;
+END CATCH;
+GO
+-- Read-only verification; no secret/hash values returned
+
+SELECT t.name AS table_name,c.name AS column_name,TYPE_NAME(c.user_type_id) AS data_type,c.is_nullable FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id WHERE t.name IN (N'users',N'user_login_otp',N'user_login_devices',N'user_mfa',N'user_mfa_challenges',N'user_mfa_recovery_codes',N'user_password_history',N'password_reset_tokens',N'user_email_change_requests',N'user_sessions',N'refresh_tokens',N'user_session_audit',N'user_trusted_devices',N'authentication_settings',N'authentication_settings_history',N'authentication_ip_rules',N'otp_rate_limits') ORDER BY t.name,c.column_id;
+SELECT t.name AS table_name,i.name AS index_name,i.is_unique,i.is_disabled,i.filter_definition FROM sys.tables t JOIN sys.indexes i ON i.object_id=t.object_id WHERE t.name IN (N'users',N'user_login_otp',N'user_login_devices',N'user_mfa',N'user_mfa_challenges',N'user_mfa_recovery_codes',N'user_password_history',N'password_reset_tokens',N'user_email_change_requests',N'user_sessions',N'refresh_tokens',N'user_session_audit',N'user_trusted_devices',N'authentication_settings',N'authentication_settings_history',N'authentication_ip_rules',N'otp_rate_limits') AND i.index_id>0 ORDER BY t.name,i.name;
+SELECT OBJECT_NAME(parent_object_id) AS table_name,name,definition,is_disabled,is_not_trusted FROM sys.check_constraints WHERE  OBJECT_NAME(parent_object_id) IN (N'users',N'user_login_otp',N'user_login_devices',N'user_mfa',N'user_mfa_challenges',N'user_mfa_recovery_codes',N'user_password_history',N'password_reset_tokens', N'user_email_change_requests', N'user_sessions', N'refresh_tokens', N'user_session_audit', N'user_trusted_devices', N'authentication_settings', N'authentication_settings_history', N'authentication_ip_rules', N'otp_rate_limits');
+SELECT session_id,COUNT(*) AS active_count FROM refresh_tokens WHERE token_status='ACTIVE' GROUP BY session_id HAVING COUNT(*)>1;
+GO

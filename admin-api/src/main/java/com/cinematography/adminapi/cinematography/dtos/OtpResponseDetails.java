@@ -16,6 +16,7 @@ public class OtpResponseDetails {
 
     private String maskedDestination;
 
+    private Integer otpLength;
     private Long expiresInSeconds;
 
     private Long resendAfterSeconds;

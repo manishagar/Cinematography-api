@@ -36,6 +36,7 @@ public class OtpRateLimitService {
     private final OtpRateLimitRepository otpRateLimitRepository;
 
     private final OtpProperties otpProperties;
+    private final RateLimitPolicyService policies;
 
     @PostConstruct
     public void validateConfiguration() {
@@ -82,14 +83,13 @@ public class OtpRateLimitService {
     )
     public boolean allowIpSend(String clientIp) {
 
-        OtpProperties.RateLimit config =
-                otpProperties.getRateLimit();
+        var config = policies.limit("IP_SEND");
 
         return consumeRequest(
                 OtpRateLimitType.IP_SEND,
                 clientIp,
-                config.getIpSendMaxRequests(),
-                config.getIpSendWindowSeconds()
+                config.requests(),
+                config.seconds()
         );
     }
 
@@ -101,14 +101,13 @@ public class OtpRateLimitService {
     )
     public boolean allowIpVerify(String clientIp) {
 
-        OtpProperties.RateLimit config =
-                otpProperties.getRateLimit();
+        var config = policies.limit("IP_VERIFY");
 
         return consumeRequest(
                 OtpRateLimitType.IP_VERIFY,
                 clientIp,
-                config.getIpVerifyMaxRequests(),
-                config.getIpVerifyWindowSeconds()
+                config.requests(),
+                config.seconds()
         );
     }
 
@@ -121,14 +120,13 @@ public class OtpRateLimitService {
     public boolean allowDestinationSend(
             String destination) {
 
-        OtpProperties.RateLimit config =
-                otpProperties.getRateLimit();
+        var config = policies.limit("DESTINATION_SEND");
 
         return consumeRequest(
                 OtpRateLimitType.DESTINATION_SEND,
                 destination,
-                config.getDestinationSendMaxRequests(),
-                config.getDestinationSendWindowSeconds()
+                config.requests(),
+                config.seconds()
         );
     }
 

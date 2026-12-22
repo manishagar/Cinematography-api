@@ -31,6 +31,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class OtpAuthenticationService {
 
+    private final LoginPolicyService loginPolicy;
+    private final OtpPolicyService otpPolicy;
     private final OtpProperties otpProperties;
     private final CaptchaAttemptGate captchaGate;
     private final CaptchaVerifier captcha;
@@ -59,6 +61,7 @@ public class OtpAuthenticationService {
         SendOtpDetails details) {
 
     validateOtpEnabled();
+    var policy = otpPolicy.current();
 
     if (!OtpChannel.EMAIL.equals(
             details.getOtpChannel())
@@ -79,13 +82,13 @@ public class OtpAuthenticationService {
 
         return buildOtpResponse(
                 otpUtility.generateChallengeId(),
-                otpUtility.maskEmail(email));
+                otpUtility.maskEmail(email), policy);
     }
 
     Optional<OtpTransactionService.OtpDelivery> delivery =
             otpTransactionService.createOtp(
                     email,
-                    null);
+                    null, policy);
 
     String challengeId =
             otpUtility.generateChallengeId();
@@ -101,7 +104,7 @@ public class OtpAuthenticationService {
     // Same response for eligible and ineligible accounts.
     return buildOtpResponse(
             challengeId,
-            otpUtility.maskEmail(email));
+            otpUtility.maskEmail(email), policy);
 }
 
 
@@ -110,6 +113,7 @@ public class OtpAuthenticationService {
      */
     public OtpResponseDetails resendOtp(ResendOtpDetails details) {
         validateOtpEnabled();
+    var policy = otpPolicy.current();
         String previousChallengeId = UUID.fromString(details.getChallengeId()).toString();
         Optional<String> email = otpTransactionService.findResendEmail(previousChallengeId);
         if (email.isEmpty()) {
@@ -122,13 +126,13 @@ public class OtpAuthenticationService {
             throw new OtpAuthenticationException("Too many requests. Please try again later.", 429);
         }
         Optional<OtpTransactionService.OtpDelivery> delivery =
-                otpTransactionService.createOtp(normalizedEmail, previousChallengeId);
+                otpTransactionService.createOtp(normalizedEmail, previousChallengeId, policy);
         if (delivery.isEmpty()) {
             log.debug("OTP resend rejected: generation validation failed");
             throw new OtpAuthenticationException("Unable to resend OTP.", 400);
         }
         deliverOtp(delivery.get());
-        return buildOtpResponse(delivery.get().challengeId(), null);
+        return buildOtpResponse(delivery.get().challengeId(), null, policy);
     }
 
 
@@ -232,24 +236,26 @@ private void deliverOtp(
 
     private OtpResponseDetails buildOtpResponse(
             String challengeId,
-            String maskedDestination) {
+            String maskedDestination, OtpPolicyService.Policy policy) {
 
         return OtpResponseDetails.builder()
                 .challengeId(challengeId)
                 .otpChannel(OtpChannel.EMAIL)
                 .maskedDestination(maskedDestination)
+                .otpLength(policy.length())
                 .expiresInSeconds(
-                    otpProperties.getExpiryMinutes() * 60L)
+                    policy.expiryMinutes() * 60L)
                 .resendAfterSeconds(
-                    (long) otpProperties
-                        .getResendIntervalSeconds())
+                    (long) policy.resendSeconds())
                 .build();
     }
 
 
     private void validateOtpEnabled() {
 
-        if (!otpProperties.isEnabled()) {
+        boolean enabled;
+        try { enabled=loginPolicy.current().emailOtp(); } catch(org.springframework.web.server.ResponseStatusException e){throw new OtpAuthenticationException("OTP authentication is unavailable.",503);}
+        if (!enabled || !otpProperties.isEnabled()) {
 
             throw new OtpAuthenticationException(
                     "OTP authentication is unavailable.",

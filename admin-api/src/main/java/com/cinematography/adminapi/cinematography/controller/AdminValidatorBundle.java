@@ -10,6 +10,16 @@ import com.cinematography.adminapi.cinematography.validator.ResendOtpValidator;
 import com.cinematography.adminapi.cinematography.validator.SendOtpValidator;
 import com.cinematography.adminapi.cinematography.validator.VerifyOtpValidator;
 
+import com.cinematography.adminapi.cinematography.validator.AuthenticationSettingsValidator;
+import com.cinematography.adminapi.cinematography.validator.AuthenticationSettingsRestoreValidator;
+
+import com.cinematography.adminapi.cinematography.validator.PasswordPolicyValidator;
+import com.cinematography.adminapi.cinematography.validator.AccountSecurityActionValidator;
+import com.cinematography.adminapi.cinematography.validator.TrustedDeviceValidator;
+import com.cinematography.adminapi.cinematography.validator.TwoFactorAuthenticationValidator;
+import com.cinematography.adminapi.cinematography.validator.AuthenticationIpRuleValidator;
+import com.cinematography.adminapi.cinematography.validator.ReauthenticationValidator;
+import com.cinematography.adminapi.cinematography.validator.EmergencyLogoutValidator;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -30,4 +40,13 @@ public class AdminValidatorBundle {
 
     public final ResendOtpValidator resendOtpValidator;
 
+    public final AuthenticationSettingsValidator authenticationSettingsValidator;
+    public final AuthenticationSettingsRestoreValidator authenticationSettingsRestoreValidator;
+    public final PasswordPolicyValidator passwordPolicyValidator;
+    public final AccountSecurityActionValidator accountSecurityActionValidator;
+    public final TrustedDeviceValidator trustedDeviceValidator;
+    public final TwoFactorAuthenticationValidator twoFactorAuthenticationValidator;
+    public final AuthenticationIpRuleValidator authenticationIpRuleValidator;
+    public final ReauthenticationValidator reauthenticationValidator;
+    public final EmergencyLogoutValidator emergencyLogoutValidator;
 }

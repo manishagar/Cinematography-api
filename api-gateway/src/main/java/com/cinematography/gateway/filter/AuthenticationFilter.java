@@ -100,7 +100,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         log.info("IP DEBUG Gateway: route={}, method={}, path={}",
                 route.getId(), serverHttpRequest.getMethod(),
                 serverHttpRequest.getURI().getRawPath());
-        if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest) || (HttpMethod.POST.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/login".equals(serverHttpRequest.getURI().getRawPath()))
+        if (serverHttpRequest.getURI().getPath().startsWith("/admin/users/admin/") || routeValidator.isAuthenticationSettingsWrite(serverHttpRequest) || routeValidator.isOtpAuthenticationRequest(serverHttpRequest) || (HttpMethod.POST.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/login".equals(serverHttpRequest.getURI().getRawPath()))
                 || routeValidator.isExpiredPasswordRequest(serverHttpRequest)
                 || (HttpMethod.PUT.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/user/changePassword".equals(serverHttpRequest.getURI().getRawPath()))) {
             try {
@@ -181,7 +181,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         Jws<Claims> claims;
         String tokenIssuer;
         try {
+            if(exchange.getRequest().getHeaders().getOrEmpty(HttpHeaders.AUTHORIZATION).size()!=1) throw new JwtException("Invalid authorization header count");
             claims = processAuthToken(authHeader);
+            if(claims.getPayload().getExpiration()==null || claims.getPayload().getIssuedAt()==null || !StringUtils.hasText(claims.getPayload().getSubject()) || !StringUtils.hasText(claims.getPayload().get("sid",String.class)) || !StringUtils.hasText(claims.getPayload().getId())) throw new JwtException("Missing session claims");
             tokenIssuer = claims.getPayload().get("iss", String.class);
         } catch (ExpiredJwtException e) {
             log.warn("JWT expired: method={}, path={}",
@@ -421,6 +423,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
     }
 
     private Mono<Void> onError(ServerWebExchange exchange, HttpStatus statusCode, ApiResponse<?> apiResponse) {
+        exchange.getResponse().getHeaders().setCacheControl("no-store");
 
         ServerHttpResponse response = exchange.getResponse();
         if (response.isCommitted()) {

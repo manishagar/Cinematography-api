@@ -21,13 +21,13 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class PasswordExpiryScheduler {
 
+    private final com.cinematography.adminapi.cinematography.service.PasswordPolicyService passwordPolicy;
+
     private final AdminUserRepository adminUserRepository;
 
     private final PasswordExpiryNotificationService
             passwordExpiryNotificationService;
 
-    @Value("${app.password.first-reminder-days:15}")
-    private int firstReminderDays;
 
     @Scheduled(
         cron = "${app.password.scheduler-cron}",
@@ -35,6 +35,9 @@ public class PasswordExpiryScheduler {
     )
     public void checkPasswordExpiry() {
 
+        var policy = passwordPolicy.expiryPolicy();
+        if (!policy.enabled()) return;
+        int firstReminderDays = policy.firstReminder();
         log.info("Password expiry scheduler started");
 
         LocalDateTime currentDateTime =

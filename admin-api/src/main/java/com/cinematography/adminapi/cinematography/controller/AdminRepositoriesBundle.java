@@ -9,6 +9,11 @@ import com.cinematography.adminapi.cinematography.repository.FolderRepository;
 import com.cinematography.adminapi.cinematography.repository.OtpRateLimitRepository;
 import com.cinematography.adminapi.cinematography.repository.UserLoginOtpRepository;
 
+import com.cinematography.adminapi.cinematography.repository.AuthenticationSettingsRepository;
+import com.cinematography.adminapi.cinematography.repository.AuthenticationSettingsHistoryRepository;
+import com.cinematography.adminapi.cinematography.repository.AuthenticationIpRuleRepository;
+import com.cinematography.adminapi.cinematography.repository.UserTrustedDeviceRepository;
+
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -22,4 +27,8 @@ public class AdminRepositoriesBundle {
     public final UserLoginOtpRepository userLoginOtpRepository;
     public final OtpRateLimitRepository otpRateLimitRepository;
 
+    public final AuthenticationSettingsRepository authenticationSettingsRepository;
+    public final AuthenticationSettingsHistoryRepository authenticationSettingsHistoryRepository;
+    public final AuthenticationIpRuleRepository authenticationIpRuleRepository;
+    public final UserTrustedDeviceRepository userTrustedDeviceRepository;
 }

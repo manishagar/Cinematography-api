@@ -27,11 +27,10 @@ public class SessionController {
   if(body==null||body.sessionId()==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Session ID required");
   return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(adminServiceBundle.sessions.refresh(body.sessionId(),req,res));
  }
- @org.springframework.beans.factory.annotation.Value("${microservice.security.session.warning-before-expiry-minutes:2}")
- private long warningMinutes;
+ private final com.cinematography.adminapi.cinematography.service.SessionPolicyService sessionPolicy;
  public record SessionStatusResponse(String sessionId,long idleExpiresAt,long expiresAt,long serverTime,long warningBeforeExpirySeconds) {}
  private ResponseEntity<SessionStatusResponse> statusResponse(SessionTokenDetails d){
-  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SessionStatusResponse(d.sessionId(),d.idleExpiresAt(),d.expiresAt(),System.currentTimeMillis(),Math.max(1,warningMinutes)*60));
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SessionStatusResponse(d.sessionId(),d.idleExpiresAt(),d.expiresAt(),System.currentTimeMillis(),sessionPolicy.current().warning()*60L));
  }
  @GetMapping("/admin/users/admin/session/status") public ResponseEntity<SessionStatusResponse> status(@RequestHeader("Authorization") String bearer){enabled();return statusResponse(adminServiceBundle.sessions.status(bearer,false));}
  @PostMapping("/admin/users/admin/session/continue") public ResponseEntity<SessionStatusResponse> keep(@RequestHeader("Authorization") String bearer,HttpServletRequest req){enabled();adminServiceBundle.sessions.checkOrigin(req);return statusResponse(adminServiceBundle.sessions.status(bearer,true));}

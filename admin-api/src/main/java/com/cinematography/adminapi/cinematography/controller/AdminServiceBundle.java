@@ -11,6 +11,11 @@ import com.cinematography.adminapi.cinematography.service.FileManagementService;
 import com.cinematography.adminapi.cinematography.service.OtpAuthenticationService;
 import com.cinematography.cust.service.JwtService;
 
+import com.cinematography.adminapi.cinematography.service.AuthenticationSettingsService;
+import com.cinematography.adminapi.cinematography.service.AuthenticationPolicyService;
+import com.cinematography.adminapi.cinematography.service.AuthenticationSettingsCacheService;
+import com.cinematography.adminapi.cinematography.service.AuthenticationSettingsHistoryService;
+import com.cinematography.adminapi.cinematography.service.AuthenticationPolicyImpactService;
 import lombok.RequiredArgsConstructor;
 
 import com.cinematography.adminapi.cinematography.service.OtpRateLimitService;
@@ -42,4 +47,9 @@ public class AdminServiceBundle {
     public final AccountSecurityService accountSecurityService;
     public final EmailAccountService service;
 
+    public final AuthenticationSettingsService authenticationSettingsService;
+    public final AuthenticationPolicyService authenticationPolicyService;
+    public final AuthenticationSettingsCacheService authenticationSettingsCacheService;
+    public final AuthenticationSettingsHistoryService authenticationSettingsHistoryService;
+    public final AuthenticationPolicyImpactService authenticationPolicyImpactService;
 }
