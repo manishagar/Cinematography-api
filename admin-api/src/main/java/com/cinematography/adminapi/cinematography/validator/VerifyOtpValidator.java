@@ -37,6 +37,11 @@ public class VerifyOtpValidator implements Validator {
             return;
         }
 
+        if (details.getChallengeId() != null && details.getChallengeId().matches("[A-Za-z0-9_-]{43}")) {
+            if (details.getOtp() == null || !details.getOtp().matches("(?:[0-9]{6}|[0-9a-fA-F]{32})"))
+                errors.rejectValue("otp", "otp.invalid", "Enter a six-digit authenticator code or a 32-character recovery code.");
+            return;
+        }
         validateChallengeId(
                 details.getChallengeId(),
                 errors);

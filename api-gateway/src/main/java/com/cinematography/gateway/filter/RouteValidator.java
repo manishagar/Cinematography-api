@@ -1,6 +1,5 @@
 package com.cinematography.gateway.filter;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -71,7 +70,6 @@ public class RouteValidator {
 
     private final List<String> publicAdminPaths;
 
-    private final List<String> openApiEndpoints;
 
     public RouteValidator(
             GatewaySecurityProperties securityProperties) {
@@ -79,21 +77,7 @@ public class RouteValidator {
         this.publicAdminPaths =
                 securityProperties.publicAdminPaths();
 
-        List<String> tmp = new ArrayList<>();
 
-        // Admin public endpoints
-
-        tmp.addAll(publicAdminPaths);
-
-        // Swagger / OpenAPI docs
-
-        tmp.addAll(SWAGGER_ENDPOINTS);
-
-        // Eureka client registration
-
-        tmp.add("/eureka");
-
-        this.openApiEndpoints = List.copyOf(tmp);
     }
 
     // =====================================================
@@ -143,20 +127,10 @@ public class RouteValidator {
 
     public boolean isSecuredAdminRequest(String path) {
 
-        if (path.equals(AUTHENTICATION_CAPABILITIES) || path.equals(AUTHENTICATION_SETTINGS) || path.startsWith(AUTHENTICATION_SETTINGS+"/")) return true;
-        if (path.startsWith("/admin/users/admin/sessions/") || "/admin/users/admin/session/refresh".equals(path) || "/admin/users/admin/sessions/logout-all".equals(path) || EXPIRED_PASSWORD_PATH.equals(path)
-                || path.startsWith("/admin/users/admin/password/forgot/")
-                || OTP_BASE_PATH.equals(path)
-                || path.startsWith(OTP_BASE_PATH + "/")) {
-            return true;
-        }
-
-        return PATH_MATCHER.match(
-                    ADMIN_PATH_PATTERN, path)
-                && publicAdminPaths.stream()
-                    .noneMatch(publicPath ->
-                            PATH_MATCHER.match(
-                                    publicPath, path));
+        // All admin paths are protected unless the request-level method/path
+        // exception below explicitly permits the first-factor endpoint.
+        return "/admin/users/admin".equals(path)
+                || PATH_MATCHER.match(ADMIN_PATH_PATTERN, path);
     }
 
     // =====================================================
@@ -164,44 +138,27 @@ public class RouteValidator {
     // =====================================================
 
     public boolean isSecured(ServerHttpRequest request) {
-        if (AUTHENTICATION_CAPABILITIES.equals(request.getURI().getRawPath())) return !HttpMethod.GET.equals(request.getMethod());
-        if ("/admin/users/admin/login".equals(request.getURI().getRawPath())) return !HttpMethod.POST.equals(request.getMethod());
-
-        // Allow public expired-password requests
-
-        if ((HttpMethod.POST.equals(request.getMethod()) && "/admin/users/admin/session/refresh".equals(request.getURI().getRawPath())) || isExpiredPasswordRequest(request)
-                || isOtpAuthenticationRequest(request)) {
-            return false;
+        String raw = request.getURI().getRawPath();
+        String decoded = request.getURI().getPath();
+        if (isSecuredAdminRequest(raw) || isSecuredAdminRequest(decoded)) {
+            return !isPublicAdminRequest(request);
         }
+        if (isPublicBannerRequest(request)) return false;
+        if (PATH_MATCHER.match("/api/public/banners/**", decoded)) return true;
+        return SWAGGER_ENDPOINTS.stream().noneMatch(p -> PATH_MATCHER.match(p, raw))
+                && !"/eureka".equals(raw);
+    }
 
-        // Allow public Latest News and Banner Images
-
-        if (isPublicBannerRequest(request)) {
-            return false;
-        }
-
-        String path = request.getURI().getPath();
-
-        // Other public banner methods remain secured
-
-        if (PATH_MATCHER.match(
-                "/api/public/banners/**", path)) {
-
-            return true;
-        }
-
-        // Admin security rule overrides open list
-
-        if (isSecuredAdminRequest(path)) {
-            return true;
-        }
-
-        // Check existing public endpoints
-
-        return openApiEndpoints.stream()
-                .noneMatch(publicPath ->
-                        PATH_MATCHER.match(
-                                publicPath, path));
+    private boolean isPublicAdminRequest(ServerHttpRequest request) {
+        String path = request.getURI().getRawPath();
+        if (AUTHENTICATION_CAPABILITIES.equals(path)) return HttpMethod.GET.equals(request.getMethod());
+        if (isExpiredPasswordRequest(request) || isOtpAuthenticationRequest(request)) return true;
+        if (!HttpMethod.POST.equals(request.getMethod())) return false;
+        return Set.of("/admin/users/admin/login",
+                "/admin/users/admin/session/refresh",
+                "/admin/users/admin/forgot-password",
+                "/admin/users/admin/reset-password").contains(path)
+                && publicAdminPaths.contains(path);
     }
 
     // =====================================================
@@ -210,17 +167,8 @@ public class RouteValidator {
 
     public boolean isSecuredAdmin(
             ServerHttpRequest request) {
-        if (AUTHENTICATION_CAPABILITIES.equals(request.getURI().getRawPath())) return !HttpMethod.GET.equals(request.getMethod());
-        if ("/admin/users/admin/login".equals(request.getURI().getRawPath())) return !HttpMethod.POST.equals(request.getMethod());
-
-        if ((HttpMethod.POST.equals(request.getMethod()) && "/admin/users/admin/session/refresh".equals(request.getURI().getRawPath())) || isExpiredPasswordRequest(request)
-                || isPublicBannerRequest(request)
-                || isOtpAuthenticationRequest(request)) {
-
-            return false;
-        }
-
-        return isSecuredAdminRequest(
-                request.getURI().getPath());
+        return (isSecuredAdminRequest(request.getURI().getRawPath())
+                || isSecuredAdminRequest(request.getURI().getPath()))
+                && !isPublicAdminRequest(request);
     }
 }

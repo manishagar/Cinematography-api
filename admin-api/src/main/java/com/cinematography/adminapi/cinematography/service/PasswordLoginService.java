@@ -25,9 +25,12 @@ public class PasswordLoginService {
  private final PasswordCredentialService credentials;
  private final JwtService jwt;
  private final SessionAuthenticationService sessions;
+ private final MfaPolicyService mfaPolicy;
+ private final MfaChallengeService mfaChallenges;
  @Value("${microservice.security.session.issuer:localhost}") private String issuer;
  @Value("${app.password.migrate-on-login:false}") private boolean migrate;
- public record Result(int status,String message,String token,String username){@Override public String toString(){return "LoginResult[status="+status+"]";}}
+ public record Result(int status,String message,String token,String username,String challengeId,Integer expiresInSeconds){
+ public Result(int status,String message,String token,String username){this(status,message,token,username,null,null);}@Override public String toString(){return "LoginResult[status="+status+"]";}}
  private record User(long id,String username,String password,String algorithm,boolean enabled,int failures,LocalDateTime locked,LocalDateTime expiry,long role,boolean forced){}
  private String hash(String s){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
  private boolean allow(String key,RateLimitPolicyService.Limit limit,LocalDateTime now){
@@ -40,6 +43,9 @@ public class PasswordLoginService {
  private void audit(User u,String action,String status){db.update("INSERT dbo.user_session_audit(user_id,username,login_method,action,action_status,created_by) VALUES(?,?,'PASSWORD',?,?,?)",u.id,u.username,action,status,u.username);}
  @Transactional
  public Result login(String email,String password,String captchaToken,HttpServletRequest req,HttpServletResponse res){
+  return login(email,password,captchaToken,null,null,req,res);
+ }
+ @Transactional public Result login(String email,String password,String captchaToken,String challengeId,String code,HttpServletRequest req,HttpServletResponse res){
   if(!sessions.enabled())return new Result(503,"Session security unavailable",null,null);
   sessions.checkOrigin(req);
   LoginPolicyService.Policy policy;
@@ -66,8 +72,18 @@ public class PasswordLoginService {
   db.update("UPDATE dbo.users SET failed_login_attempts=0,account_locked_until=NULL WHERE user_id=?",u.id);
   if(u.forced||(passwordPolicy.expiryPolicy().enabled()&&(u.expiry==null||!u.expiry.isAfter(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))))))return new Result(403,"Your password has expired. Please change your password.",null,u.username);
   if(migrate&&"LEGACY_PBKDF2".equals(u.algorithm))db.update("UPDATE dbo.users SET password=?,password_algorithm='ARGON2ID',password_migrated_at=? WHERE user_id=?",credentials.encode(password),now,u.id);
+  var mp=mfaPolicy.current();
+  boolean enrolled=Boolean.TRUE.equals(db.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.user_mfa WHERE user_id=? AND enabled=1) THEN 1 ELSE 0 END",Boolean.class,u.id));
+  boolean verified=false;
+  if(enrolled || mfaPolicy.required(mp,u.id)){
+   if(!enrolled || !mp.enabled())return new Result(403,"MFA unavailable or enrollment required. Contact your administrator.",null,null);
+   if(challengeId==null){var challenge=mfaChallenges.create(u.id,"PASSWORD");return new Result(202,"Authenticator code required",null,null,challenge.challengeId(),challenge.expiresInSeconds());}
+   var verification=mfaChallenges.verifyFor(challengeId,code,u.id,"PASSWORD");
+   if(verification.outcome()!=MfaChallengeService.Outcome.VERIFIED)return new Result(verification.outcome()==MfaChallengeService.Outcome.LOCKED?429:400,"MFA verification failed or expired.",null,null);
+   verified=true;
+  }else if(challengeId!=null)return new Result(400,"Restart login.",null,null);
   String legacy=jwt.generateToken(u.username,Map.of("iss",issuer,"username",u.username,"roleId",u.role));
-  String token=sessions.start(legacy,"PASSWORD",req,res);
+  String token=verified?sessions.startAfterPasswordMfa(legacy,req,res):sessions.start(legacy,"PASSWORD",req,res);
   db.update("UPDATE dbo.users SET login_dt=?,last_login_method='PASSWORD' WHERE user_id=?",LocalDateTime.now(ZoneId.of("Asia/Kolkata")),u.id);
   audit(u,"LOGIN_SUCCESS","SUCCESS");return new Result(200,"",token,u.username);
  }

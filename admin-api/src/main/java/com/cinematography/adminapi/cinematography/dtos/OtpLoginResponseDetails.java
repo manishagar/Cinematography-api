@@ -13,6 +13,10 @@ public class OtpLoginResponseDetails {
     @ToString.Exclude
     private String token;
 
+    @ToString.Exclude
+    private String mfaChallengeId;
+    private Integer mfaExpiresInSeconds;
+
     private String tokenType;
 
     private Long expiresInSeconds;

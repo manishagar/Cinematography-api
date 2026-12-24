@@ -84,6 +84,7 @@ app:
   # Package 6
   mfa:
     encryption-key: ${MFA_ENCRYPTION_KEY:}
+    enrollment-enabled: true
 
 # OpenAPI contract exposure for consumers and tooling
 springdoc:

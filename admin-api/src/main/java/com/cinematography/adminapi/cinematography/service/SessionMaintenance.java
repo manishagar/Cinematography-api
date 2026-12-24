@@ -16,10 +16,10 @@ public class SessionMaintenance {
  private final JwtPolicyService jwtPolicy;
  private final org.springframework.jdbc.core.JdbcTemplate db;
  @Value("${microservice.security.session.cleanup.enabled:true}") private boolean cleanupEnabled;
- @Scheduled(cron="${microservice.security.session.cleanup-cron:0 */5 * * * *}",zone="UTC")
+ @Scheduled(cron="${microservice.security.session.cleanup-cron:0 */5 * * * *}",zone="IST")
  public void cleanup(){if(!cleanupEnabled||!sessions.enabled())return; for(String id:sessions.cleanupCandidates()){try{sessions.cleanupSession(id);}catch(RuntimeException e){LoggerFactory.getLogger(getClass()).warn("Session cleanup failed",e);}}}
- @Scheduled(cron="${microservice.security.session.audit-cleanup-cron:0 0 2 * * *}",zone="UTC")
+ @Scheduled(cron="${microservice.security.session.audit-cleanup-cron:0 0 2 * * *}",zone="IST")
  public void audit(){if(!cleanupEnabled||!sessions.enabled())return; int retention=sessionPolicy.current().retention(); for(int i=0;i<50;i++)if(sessions.cleanupAudit(retention)<200)break;}
- @Scheduled(cron="${app.refresh.cleanup-cron:0 30 2 * * *}",zone="UTC")
+ @Scheduled(cron="${app.refresh.cleanup-cron:0 30 2 * * *}",zone="IST")
  public void cleanupRefresh(){if(!cleanupEnabled||!sessions.enabled())return; int days=jwtPolicy.current().retentionDays(); for(int i=0;i<50;i++){int count=db.update("DELETE TOP (200) t FROM dbo.refresh_tokens t JOIN dbo.user_sessions s ON s.session_id=t.session_id WHERE s.session_status<>'ACTIVE' AND t.token_status<>'ACTIVE' AND t.expires_at<DATEADD(day,-?,SYSUTCDATETIME()) AND COALESCE(t.modified_at,t.created_at)<DATEADD(day,-?,SYSUTCDATETIME()) AND NOT EXISTS (SELECT 1 FROM dbo.refresh_tokens prior WHERE prior.replaced_by_token_id=t.refresh_token_id)",days,days);if(count<200)break;}}
 }

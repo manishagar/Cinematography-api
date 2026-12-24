@@ -134,12 +134,18 @@ public class OtpAuthenticationController {
             adminServiceBundle.sessions.checkOrigin(request);
             validateIpRateLimit(request, true);
 
-            OtpLoginResponseDetails response = adminServiceBundle.otpAuthenticationService
-                    .verifyOtp(
+            boolean mfaStep = verifyOtpDetails.getChallengeId().matches("[A-Za-z0-9_-]{43}");
+            OtpLoginResponseDetails response = mfaStep
+                    ? adminServiceBundle.otpAuthenticationService.finishMfa(verifyOtpDetails, request, servletResponse)
+                    : adminServiceBundle.otpAuthenticationService.verifyOtp(
                             verifyOtpDetails,
                             trustedClientIpResolver.resolveClientIp(request));
 
-            response.setToken(adminServiceBundle.sessions.start(response.getToken(),"EMAIL_OTP",request,servletResponse));
+            if (response.getMfaChallengeId() != null) {
+                return ResponseEntity.status(HttpStatus.ACCEPTED).cacheControl(CacheControl.noStore())
+                    .body(ApiResponse.success(response, List.of("Authenticator code required"), HttpStatus.ACCEPTED));
+            }
+            if (!mfaStep) response.setToken(adminServiceBundle.sessions.start(response.getToken(),"EMAIL_OTP",request,servletResponse));
             List<String> messages = List.of(
                     "Login successful.");
 

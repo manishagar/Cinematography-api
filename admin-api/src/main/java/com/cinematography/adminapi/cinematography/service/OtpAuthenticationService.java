@@ -31,6 +31,10 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class OtpAuthenticationService {
 
+    private final org.springframework.jdbc.core.JdbcTemplate db;
+    private final MfaPolicyService mfaPolicy;
+    private final MfaChallengeService mfaChallenges;
+    private final SessionAuthenticationService sessions;
     private final LoginPolicyService loginPolicy;
     private final OtpPolicyService otpPolicy;
     private final OtpProperties otpProperties;
@@ -172,6 +176,30 @@ public class OtpAuthenticationService {
         OtpTransactionService.VerifiedUser user =
                 result.get();
 
+        var policy = mfaPolicy.current();
+        boolean enrolled = Boolean.TRUE.equals(db.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.user_mfa WHERE user_id=? AND enabled=1) THEN 1 ELSE 0 END", Boolean.class, user.userId()));
+        if (enrolled || mfaPolicy.required(policy,user.userId())) {
+            if (!enrolled || !policy.enabled()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "MFA unavailable or enrollment required");
+            var challenge = mfaChallenges.create(user.userId(), "EMAIL_OTP");
+            return OtpLoginResponseDetails.builder().mfaChallengeId(challenge.challengeId()).mfaExpiresInSeconds(challenge.expiresInSeconds()).build();
+        }
+        return issueLegacy(user);
+    }
+
+    public OtpLoginResponseDetails finishMfa(VerifyOtpDetails details, jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
+        validateOtpEnabled();
+        var verification = mfaChallenges.verifyFor(details.getChallengeId(), details.getOtp(), null, "EMAIL_OTP");
+        if (verification.outcome() != MfaChallengeService.Outcome.VERIFIED)
+            throw new OtpAuthenticationException("MFA verification failed", verification.outcome() == MfaChallengeService.Outcome.LOCKED ? 429 : 401);
+        var users = db.query("SELECT user_id,username,name,surname,email,role_id FROM dbo.users WHERE user_id=? AND status='ACTIVE' AND admin_locked=0 AND force_password_change=0 AND otp_login_enabled=1 AND email_verified=1 AND expiry>? AND (account_locked_until IS NULL OR account_locked_until<=SYSUTCDATETIME())", (r,i)->new OtpTransactionService.VerifiedUser(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getLong(6)), verification.userId(), java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")));
+        if (users.isEmpty() || !otpProperties.getAllowedRoleIds().contains(users.getFirst().roleId()))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
+        var result = issueLegacy(users.getFirst());
+        result.setToken(sessions.startAfterEmailOtpMfa(result.getToken(), request, response));
+        return result;
+    }
+
+    private OtpLoginResponseDetails issueLegacy(OtpTransactionService.VerifiedUser user) {
         Map<String, Object> claims =
                 new HashMap<>();
 

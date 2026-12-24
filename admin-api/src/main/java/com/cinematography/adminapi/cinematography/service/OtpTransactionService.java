@@ -500,12 +500,6 @@ public class OtpTransactionService {
                                 OtpStatus.CONSUMED,
                                 now);
 
-                user.setLoginDt(now);
-
-                user.setLastLoginMethod(
-                                LoginMethod.EMAIL_OTP.name());
-
-                adminUserRepository.save(user);
 
                 return Optional.of(
                                 new VerifiedUser(

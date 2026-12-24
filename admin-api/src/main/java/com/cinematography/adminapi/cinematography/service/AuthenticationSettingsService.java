@@ -36,6 +36,7 @@ public class AuthenticationSettingsService {
     private void version(AuthenticationSettingsValue current,Long expected) {
         if(!Objects.equals(current.getSettingsVersion(),expected)) throw AuthenticationSettingsException.conflict();
     }
+    @Transactional public Map<String,Boolean> editability(String bearer){access.read(bearer);return Map.of("writesEnabled",access.writesEnabled());}
     @Transactional public AuthenticationSettingsDetails current(String bearer) { access.read(bearer); return mapper.details(load()); }
     @Transactional public AuthenticationSettingsHistoryDetails defaults(String bearer) {
         access.read(bearer); var dto=new AuthenticationSettingsHistoryDetails(); org.springframework.beans.BeanUtils.copyProperties(history.version(0),dto); return dto;
@@ -63,6 +64,7 @@ public class AuthenticationSettingsService {
     }
     private AuthenticationSettingsDetails persist(AuthenticationSettingsValue current,AuthenticationSettingsUpdateDetails body,AuthenticationSettingsAccessService.Actor actor,Long restored) {
         version(current,body.getExpectedVersion()); var changed=mapper.changed(current,body); if(changed.isEmpty()) throw AuthenticationSettingsException.conflict();
+        if(!java.util.Set.of("mfaChallengeExpiryMinutes","mfaMaxAttempts","mfaChallengeRetentionDays").containsAll(changed)) throw new AuthenticationSettingsException(HttpStatus.FORBIDDEN,"Only MFA challenge tuning is writable in this increment");
         long previous=current.getSettingsVersion(); String before=history.snapshot();
         mapper.apply(body,current); current.setModifiedAt(LocalDateTime.now(ZoneOffset.UTC)); current.setModifiedBy(actor.username()); current.setChangeReason(body.getChangeReason().strip());
         try { repository.saveAndFlush(current); } catch(OptimisticLockingFailureException ex) { throw AuthenticationSettingsException.conflict(); }

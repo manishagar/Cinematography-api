@@ -20,6 +20,7 @@ public class AuthenticationSettingsAccessService {
     private final JdbcTemplate db;
     @Value("${microservice.security.authentication-settings.admin-ids:}") private String adminIds;
     @Value("${microservice.security.authentication-settings.writes-enabled:false}") private boolean writesEnabled;
+    public boolean writesEnabled(){return writesEnabled;}
     public record Actor(long id,String username,String ipAddress,String userAgent,String correlationId) {
         public Actor(long id,String username){this(id,username,null,null,null);}
     }

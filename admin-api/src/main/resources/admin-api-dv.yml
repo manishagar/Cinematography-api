@@ -42,7 +42,7 @@ microservice:
     # Phase 5 - Security Center authorization (development)
     authentication-settings:
       admin-ids: "${AUTH_SETTINGS_ADMIN_IDS:1}"
-      writes-enabled: false
+      writes-enabled: true
 
     jwt:
       secret-key: ${JWT_SECRET_KEY}
@@ -158,3 +158,10 @@ eureka:
     serviceUrl:
       defaultZone: http://127.0.0.1:8761/eureka/
       # Eureka server endpoint for service registration
+      
+# ==========================================
+# Phase 5 - Multi-Factor Authentication
+# ==========================================
+app:
+  mfa:
+    super-admin-user-ids: "${MFA_SUPER_ADMIN_USER_IDS:1}"

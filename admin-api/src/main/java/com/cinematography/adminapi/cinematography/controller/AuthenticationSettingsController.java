@@ -14,6 +14,7 @@ public class AuthenticationSettingsController {
  private final AuthenticationSettingsService service;
  @GetMapping @Operation(summary="Current configuration")
  public ResponseEntity<AuthenticationSettingsDetails> current(@RequestHeader(value="Authorization",required=false) String bearer){return ok(service.current(bearer));}
+ @GetMapping("/editability") public ResponseEntity<java.util.Map<String,Boolean>> editability(@RequestHeader(value="Authorization",required=false) String bearer){return ok(service.editability(bearer));}
  @GetMapping("/defaults") @Operation(summary="Initial configuration snapshot")
  public ResponseEntity<AuthenticationSettingsHistoryDetails> defaults(@RequestHeader(value="Authorization",required=false) String bearer){return ok(service.defaults(bearer));}
  @PutMapping @Operation(summary="Update configuration with password reauthentication")

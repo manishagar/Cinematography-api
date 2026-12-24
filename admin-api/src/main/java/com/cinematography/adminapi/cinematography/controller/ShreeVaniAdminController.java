@@ -46,13 +46,14 @@ public class ShreeVaniAdminController {
 	private final AdminValidatorBundle adminValidatorBundle;
 
     ;
-    public record PasswordRequest(String email,String password,String captchaToken){@Override public String toString(){return "PasswordRequest[redacted]";}}
+    public record PasswordRequest(String email,String password,String captchaToken,String challengeId,String code){@Override public String toString(){return "PasswordRequest[redacted]";}}
     @PostMapping("/login")
     public ResponseEntity<?> passwordLogin(@RequestBody PasswordRequest body,HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response){
-        var result= adminServiceBundle.passwordLogin.login(body.email(),body.password(),body.captchaToken(),request,response);
+        var result= adminServiceBundle.passwordLogin.login(body.email(),body.password(),body.captchaToken(),body.challengeId(),body.code(),request,response);
         java.util.Map<String,Object> payload=new java.util.HashMap<>();
-        payload.put("status",result.status()==200?"SUCCESS":"ERROR");
+        payload.put("status",result.status()==200?"SUCCESS":result.status()==202?"MFA_REQUIRED":"ERROR");
         payload.put("messages",java.util.List.of(result.message()));
+        if(result.challengeId()!=null){payload.put("challengeId",result.challengeId());payload.put("expiresInSeconds",result.expiresInSeconds());}
         if(result.token()!=null)payload.put("data",result.token());
         if(result.username()!=null)payload.put("username",result.username());
         return ResponseEntity.status(result.status()).header("Cache-Control","no-store").body(payload);
