@@ -2,14 +2,13 @@ package com.cinematography.adminapi.cinematography.service;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -20,15 +19,14 @@ import com.cinematography.adminapi.cinematography.dtos.ExpiredPasswordChangeRequ
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
 import com.cinematography.adminapi.cinematography.repository.AdminUserRepository;
 import com.cinematography.adminapi.exception.PasswordExpiryException;
+import com.cinematography.core.constants.CommonResponseCodes;
 import com.cinematography.cust.service.EncryptionService;
 import com.cinematography.cust.service.JwtService;
+import com.cinematography.notification.LoginNotificationService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.task.TaskRejectedException;
-
-import com.cinematography.notification.LoginNotificationService;
 
 @Service
 @Slf4j
@@ -40,6 +38,7 @@ public class AdminService {
 	@Value("${app.password.expiration-days:90}")
 	private int passwordExpirationDays;
 	private final JwtService jwtService;
+ private final SessionAuthenticationService sessions;
 	private final LoginNotificationService loginNotificationService;
 
 	public String findUsersByUP(
@@ -102,7 +101,7 @@ public class AdminService {
 
 			// Password expiration validation
 			// Password expiration validation
-			LocalDateTime currentDateTime = LocalDateTime.now(ZoneOffset.UTC);
+			LocalDateTime currentDateTime = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
 			LocalDateTime passwordExpiryDate = user.getExpiry();
 
@@ -222,7 +221,7 @@ public class AdminService {
 		AdminUserValue user = adminUserRepository.findUsersByUserName(changePasswordDetails.getUsername())
 				.orElseThrow(() -> new IllegalArgumentException("username: not found"));
 
-		LocalDateTime currentDateTime = LocalDateTime.now(ZoneOffset.UTC);
+		LocalDateTime currentDateTime = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
 		// Keep the password hash used by existing consumers.
 		byte[] securePassword = EncryptionService.hash(changePasswordDetails.getPassword().toCharArray(),
@@ -245,43 +244,51 @@ public class AdminService {
 
 		adminUserRepository.save(user);
 
-		return user;
+		sessions.revoke(user.getUsername());
+        return user;
 	}
 
-	    @Transactional
-    public AdminUserValue changeExpiredPassword(ExpiredPasswordChangeRequest details) {
-        return updateExpiredPassword(details);
-    }
+	@Transactional
+	public AdminUserValue changeExpiredPassword(ExpiredPasswordChangeRequest details) {
+		return updateExpiredPassword(details);
+	}
 
-    private AdminUserValue updateExpiredPassword(ExpiredPasswordChangeRequest details) {
-        if (details == null || !StringUtils.hasText(details.getUsername()) || !StringUtils.hasText(details.getConfirmPassword())) {
-            throw new IllegalArgumentException("currentPassword: Invalid credentials.");
-        }
-        AdminUserValue user = adminUserRepository.findByAdminIdForUpdate(details.getUsername())
-            .filter(u -> ApiResponseCode.ACTIVE.equals(u.getStatus()))
-            .orElseThrow(() -> new IllegalArgumentException("currentPassword: Invalid credentials."));
-        if (!EncryptionService.encrypt(details.getCurrentPassword(), salt).equals(user.getPassword())) {
-            throw new IllegalArgumentException("currentPassword: Invalid credentials.");
-        }
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        if (user.getExpiry() == null || user.getExpiry().isAfter(now)) {
-            throw new IllegalArgumentException("Password is not expired. Please sign in.");
-        }
-      byte[] securePassword = EncryptionService.hash(details.getPassword().toCharArray(),
+	private AdminUserValue updateExpiredPassword(ExpiredPasswordChangeRequest details) {
+		if (details == null || !StringUtils.hasText(details.getUsername())
+				|| !StringUtils.hasText(details.getConfirmPassword())) {
+			throw new IllegalArgumentException("currentPassword: Invalid credentials.");
+		}
+		AdminUserValue user = adminUserRepository.findByAdminIdForUpdate(details.getUsername())
+				.filter(u -> ApiResponseCode.ACTIVE.equals(u.getStatus()))
+				.orElseThrow(() -> new IllegalArgumentException("currentPassword: Invalid credentials."));
+		if (!EncryptionService.encrypt(details.getCurrentPassword(), salt).equals(user.getPassword())) {
+			throw new IllegalArgumentException("currentPassword: Invalid credentials.");
+		}
+		LocalDateTime now = LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
+		if (user.getExpiry() == null || user.getExpiry().isAfter(now)) {
+			throw new IllegalArgumentException("Password is not expired. Please sign in.");
+		}
+		byte[] securePassword = EncryptionService.hash(details.getPassword().toCharArray(),
 				salt.getBytes());
 		String hashCode = Base64.getEncoder().encodeToString(securePassword);
 		user.setHash(hashCode);
-
+		user.setPassword(
+				EncryptionService.encrypt(
+						details.getPassword(),
+						salt));
 
 		user.setSalt(salt);
-        user.setPasswordChangedDt(now);
-        user.setExpiry(now.plusDays(passwordExpirationDays));
-        user.setExpiry15DaysEmailSent(false);
-        user.setExpiry7DaysEmailSent(false);
-        user.setExpiryEmailSent(false);
-        user.setUpdatedDt(now);
-        user.setModifiedBy(user.getUsername());
-        return adminUserRepository.save(user);
-    }
+
+		user.setPasswordChangedDt(now);
+		user.setExpiry(now.plusDays(passwordExpirationDays));
+		user.setExpiry15DaysEmailSent(false);
+		user.setExpiry7DaysEmailSent(false);
+		user.setExpiryEmailSent(false);
+		user.setUpdatedDt(now);
+		user.setModifiedBy(user.getUsername());
+		AdminUserValue saved = adminUserRepository.save(user);
+        sessions.revoke(saved.getUsername());
+        return saved;
+	}
 
 }

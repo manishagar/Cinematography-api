@@ -10,6 +10,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import com.cinematography.core.constants.CommonResponseCodes;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -32,7 +34,7 @@ public class PasswordExpiryEmailService {
             long remainingDays) {
 
         String formattedExpiryDate = expiryDate
-                .atOffset(ZoneOffset.UTC)
+                .atOffset(CommonResponseCodes.INDIA_ZONE_ID.getRules().getOffset(expiryDate))
                 .atZoneSameInstant(ZoneId.of("Asia/Kolkata"))
                 .format(FORMATTER) + " IST";
 

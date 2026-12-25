@@ -1,0 +1,171 @@
+# Server networking, TLS termination, and embedded container configuration
+server:
+  address: 127.0.0.1
+  forward-headers-strategy: none
+  port: 8081
+
+  ssl:
+    enabled: true
+    key-store: ${KEYSTORE_PATH}
+    key-store-password: ${KEYSTORE_PASSWORD}
+    key-store-type: ${KEYSTORE_TYPE}
+    key-alias: cinematography-all
+    key-password: ${KEY_PASSWORD}
+    # TLS configuration for encrypted client communication
+
+# Database connectivity and persistence configuration
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+
+    hikari:
+      allow-pool-suspension: true
+      maximum-pool-size: 10
+      minimum-idle: 5
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  jpa:
+    database-platform: org.hibernate.dialect.SQLServerDialect
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+
+# Application-level security configuration
+microservice:
+  security:
+    salt: ${JWT_SALT}
+
+    # Phase 5 - Security Center authorization (development)
+    authentication-settings:
+      admin-ids: "${AUTH_SETTINGS_ADMIN_IDS:1}"
+      writes-enabled: true
+
+    jwt:
+      secret-key: ${JWT_SECRET_KEY}
+      expiration-time: 3600000
+
+    # OTP authentication configuration
+    otp:
+
+      # Global OTP authentication switch
+      enabled: true
+
+      # Number of OTP digits
+      length: 6
+
+      # OTP validity in minutes
+      expiry-minutes: 5
+
+      # Maximum OTP verification attempts
+      max-attempts: 5
+
+      # Minimum waiting time before resending OTP
+      resend-interval-seconds: 60
+
+      # Maximum OTP requests per user per hour
+      max-requests-per-hour: 5
+
+      # Enable email-based OTP
+      email-enabled: true
+
+      # Disable mobile OTP until SMS integration
+      mobile-enabled: false
+
+      # Allowed roles for OTP authentication
+      allowed-role-ids:
+        - 1
+
+      # JWT issuer for OTP authentication
+      jwt-issuer: desktop-2bmnodr
+
+      # Separate HMAC-SHA256 secret key
+      secret-key: ${OTP_SECRET_KEY}
+      trusted-gateway-addresses: "127.0.0.1,::1,0:0:0:0:0:0:0:1"
+
+      # OTP rate-limit configuration
+      rate-limit:
+        ip-send-max-requests: 20
+        ip-send-window-seconds: 3600
+
+        ip-verify-max-requests: 30
+        ip-verify-window-seconds: 60
+
+        destination-send-max-requests: 5
+        destination-send-window-seconds: 3600
+
+      # Asynchronous OTP email configuration
+      async:
+        core-pool-size: 2
+        max-pool-size: 4
+        queue-capacity: 50
+        keep-alive-seconds: 60
+        await-termination-seconds: 30
+
+    # ==========================================
+    # JWT and Session Management
+    # ==========================================
+    session:
+
+      enabled: true
+
+      issuer: desktop-2bmnodr
+
+      origin: https://desktop-2bmnodr
+
+      internal-key: ${SESSION_INTERNAL_KEY}
+
+      idle-timeout-minutes: 15
+
+      warning-before-expiry-minutes: 2
+
+      max-session-duration-hours: 8
+
+      allow-multiple-sessions: true
+
+      max-active-sessions: 3
+
+      revoke-on-password-change: true
+
+      audit-retention-days: 90
+
+      # Package 7 - Session maintenance schedulers
+      cleanup-cron: "0 */5 * * * *"
+      audit-cleanup-cron: "0 0 2 * * *"
+
+      refresh-token:
+        enabled: true
+        expiration-hours: 8
+        rotation-enabled: true
+
+      cleanup:
+        enabled: true
+
+# Service discovery and registration configuration
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+    ip-address: 127.0.0.1
+    securePortEnabled: true
+    nonSecurePortEnabled: false
+    # Instance identity and secure registration settings
+
+  client:
+    serviceUrl:
+      defaultZone: http://127.0.0.1:8761/eureka/
+      # Eureka server endpoint for service registration
+
+# ==========================================
+# Phase 5 - Multi-Factor Authentication
+# ==========================================
+app:
+  mfa:
+    super-admin-user-ids: "${MFA_SUPER_ADMIN_USER_IDS:1}"
+    enforcement-editing-enabled: false
+    reauthentication:
+      max-attempts: 5
+      lock-duration-minutes: 15

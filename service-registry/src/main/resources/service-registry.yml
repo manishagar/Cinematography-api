@@ -1,26 +1,24 @@
 # Core Spring Boot configuration and runtime behavior
 spring:
   profiles:
-    active: ${SPRING_PROFILES_ACTIVE:dv}  # Active runtime profile (dv | qa | pp | pd)
+    active: dv
 
-    freemarker:
-     settings:
+  freemarker:
+    settings:
       localized_lookup: false
-      # CVE-2026-84939 mitigation. Only strictly needed while FreeMarker < 2.3.35;
-      # harmless afterwards - Eureka's templates are not localized.
+
   devtools:
-    add-properties: true  # Enable dynamic property updates in development
+    add-properties: true
 
   application:
-    name: service-registry  # Logical service identifier used for logs, metrics, and tracing
+    name: service-registry
 
   config:
     import:
       - "classpath:${spring.application.name}-${spring.profiles.active}.yml"
-      # Loads environment-specific configuration at startup
 
   banner:
-    location: classpath:/banner.txt  # Service startup identification banner
+    location: classpath:/banner.txt
 
 # Application observability: health, metrics, and distributed tracing
 management:
@@ -49,7 +47,7 @@ management:
 # Centralized logging configuration with trace correlation support
 logging:
   file:
-    name: /opt/cinematography/logs/service-registry.log
+    name: ${LOG_DIR:./logs}/${spring.application.name}.log
     # Centralized log file per service instance
 
   logback:
@@ -72,8 +70,3 @@ logging:
       parentSpanId=%X{parentSpanId}]
       %m%n
     # Structured logging pattern for distributed trace correlation
-
-# Give peer replication requests more time to complete under load.
-eureka:
-  server:
-    peer-node-read-timeout-ms: 10000

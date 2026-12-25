@@ -12,6 +12,7 @@ spring:
   config:
     import:
       - "classpath:${spring.application.name}-${spring.profiles.active}.yml"
+      - "file:${CINEMATOGRAPHY_CONFIG_DIR}/apis/security-${spring.profiles.active}.yml"
       # Loads environment-specific configuration at startup
 
   main:
@@ -37,8 +38,8 @@ spring:
 
           discovery:
             locator:
-              enabled: true
-              # Enables dynamic routing based on Eureka service discovery
+              enabled: false
+              # Use explicitly registered Gateway routes only
 
   http:
     codecs:
@@ -66,16 +67,24 @@ spring:
 # Exact admin endpoints that are allowed without a JWT.
 cinematography:
   gateway:
+    client-ip:
+      trust-proxy: true
+      trusted-proxy-addresses: "127.0.0.1,::1"
+
     security:
       public-admin-paths:
         - /admin/users/admin/login
         - /admin/users/admin/forgot-password
         - /admin/users/admin/reset-password
+        - /admin/users/admin/otp/send
+        - /admin/users/admin/otp/verify
+        - /admin/users/admin/otp/resend
+        - /admin/users/admin/session/refresh
 
 # External GUI access configuration
 api:
   gui:
-    baseUrlUI: "${GUI_ALLOWED_ORIGINS}"
+    baseUrlUI: "https://desktop-2bmnodr,https://192.168.0.105"
     # Allowed UI origins for browser-based access
 
 # Application observability: health, metrics, and distributed tracing
@@ -108,7 +117,7 @@ management:
 # Centralized logging configuration with trace correlation support
 logging:
   file:
-    name: /opt/cinematography/logs/api-gateway.log
+    name: ${LOG_DIR:./logs}/${spring.application.name}.log
 
   logback:
     rollingpolicy:

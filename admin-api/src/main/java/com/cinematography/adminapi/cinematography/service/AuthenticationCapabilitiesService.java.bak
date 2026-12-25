@@ -1,0 +1,17 @@
+package com.cinematography.adminapi.cinematography.service;
+import com.cinematography.adminapi.cinematography.config.OtpProperties;
+import com.cinematography.adminapi.cinematography.dtos.AuthenticationCapabilitiesDetails;
+import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
+@Service @RequiredArgsConstructor
+public class AuthenticationCapabilitiesService {
+ private final OtpProperties otp;
+ @Value("${app.captcha.enabled:false}") private boolean captcha;
+ public AuthenticationCapabilitiesDetails capabilities(){
+  var result=new AuthenticationCapabilitiesDetails();
+  result.setPasswordLoginEnabled(true); result.setPasswordRecoveryEnabled(true);
+  result.setEmailOtpLoginEnabled(otp.isEnabled() && otp.isEmailEnabled() && otp.getAllowedRoleIds()!=null && otp.getAllowedRoleIds().contains(1L));
+  result.setCaptchaEnabled(captcha); return result;
+ }
+}

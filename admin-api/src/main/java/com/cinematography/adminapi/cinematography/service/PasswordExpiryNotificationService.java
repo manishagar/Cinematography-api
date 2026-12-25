@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 
 import com.cinematography.adminapi.cinematography.entities.AdminUserValue;
 import com.cinematography.adminapi.cinematography.repository.AdminUserRepository;
+import com.cinematography.core.constants.CommonResponseCodes;
 
 // Import AdminUserRepository from your existing package
 
@@ -20,20 +21,22 @@ import com.cinematography.adminapi.cinematography.repository.AdminUserRepository
 @RequiredArgsConstructor
 public class PasswordExpiryNotificationService {
 
+    private final com.cinematography.adminapi.cinematography.service.PasswordPolicyService passwordPolicy;
+
     private final AdminUserRepository adminUserRepository;
 
     private final PasswordExpiryEmailService
             passwordExpiryEmailService;
 
-    @Value("${app.password.first-reminder-days:15}")
-    private int firstReminderDays;
 
-    @Value("${app.password.second-reminder-days:7}")
-    private int secondReminderDays;
 
     @Transactional
     public void processPasswordExpiry(Long userId) {
 
+        var policy = passwordPolicy.expiryPolicy();
+        if (!policy.enabled()) return;
+        int firstReminderDays = policy.firstReminder();
+        int secondReminderDays = policy.secondReminder();
         AdminUserValue user = adminUserRepository
                 .findByUserIdForUpdate(userId)
                 .orElse(null);
@@ -47,7 +50,7 @@ public class PasswordExpiryNotificationService {
         }
 
         LocalDateTime currentDateTime =
-                LocalDateTime.now(ZoneOffset.UTC);
+                LocalDateTime.now(CommonResponseCodes.INDIA_ZONE_ID);
 
         LocalDateTime expiryDate = user.getExpiry();
 

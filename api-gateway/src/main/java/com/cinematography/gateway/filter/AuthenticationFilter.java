@@ -9,6 +9,7 @@ import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -33,14 +34,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Mono;
 import com.cinematography.core.constants.CommonResponseCodes;
+import com.cinematography.gateway.util.TrustedClientIpResolver;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthenticationFilter implements GatewayFilter, Ordered {
     private final JwtUtil jwtUtil;
+ private final com.cinematography.gateway.service.SessionValidationService sessions;
     private final ObservationRegistry observationRegistry;
     private final RouteValidator routeValidator;
+    private final TrustedClientIpResolver trustedClientIpResolver;
 
     private static final String TRACE_ID_HEADER = "X-Trace-Id";
     private static final String SPAN_ID_HEADER = "X-Span-Id";
@@ -58,7 +62,8 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 
-        // ✅ FIRST: let Gateway decide if a route exists
+        if(exchange.getRequest().getURI().getPath().startsWith("/internal/")){exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);return exchange.getResponse().setComplete();}
+        // FIRST: let Gateway decide if a route exists
         Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
 
         if (route == null) {
@@ -66,6 +71,13 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
             // ✅ Let GatewayGlobalErrorHandler return 404
             return chain.filter(exchange);
         }
+
+        // A global adapter and an existing route filter may both invoke this bean.
+        // Exchange attributes are server-side, never supplied by the browser.
+        if (Boolean.TRUE.equals(exchange.getAttribute("cinematography.auth.applied"))) {
+            return chain.filter(exchange);
+        }
+        exchange.getAttributes().put("cinematography.auth.applied", Boolean.TRUE);
 
         // Inject trace headers
         ServerWebExchange mutatedExchange = injectTracingHeaders(exchange);
@@ -83,9 +95,49 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         String issuerName = JwtUtil.getIssuer(serverHttpRequest);
         log.debug("Resolved issuerName={}", issuerName);
 
+        // Resolve trusted client IP for authentication and password changes.
+        String clientIp = null;
+        log.info("IP DEBUG Gateway: route={}, method={}, path={}",
+                route.getId(), serverHttpRequest.getMethod(),
+                serverHttpRequest.getURI().getRawPath());
+        if (serverHttpRequest.getURI().getPath().startsWith("/admin/users/admin/") || routeValidator.isAuthenticationSettingsWrite(serverHttpRequest) || routeValidator.isOtpAuthenticationRequest(serverHttpRequest) || (HttpMethod.POST.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/login".equals(serverHttpRequest.getURI().getRawPath()))
+                || routeValidator.isExpiredPasswordRequest(serverHttpRequest)
+                || (HttpMethod.PUT.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/user/changePassword".equals(serverHttpRequest.getURI().getRawPath()))) {
+            try {
+                clientIp = trustedClientIpResolver.resolveClientIp(serverHttpRequest);
+                if (!StringUtils.hasText(clientIp)) {
+                    throw new IllegalStateException("Client IP unavailable");
+                }
+                log.info("IP DEBUG Gateway: client IP resolved");
+            } catch (IllegalArgumentException | IllegalStateException exception) {
+                log.warn("Unable to resolve trusted authentication client IP");
+                messages.add("Authentication is unavailable.");
+                apiResponse.setMessages(messages);
+                apiResponse.setStatus(CommonResponseCodes.ERROR);
+                apiResponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE.value());
+                mutatedExchange.getResponse().getHeaders().setCacheControl("no-store");
+                return onError(mutatedExchange, HttpStatus.SERVICE_UNAVAILABLE, apiResponse);
+            }
+        }
+        final String resolvedClientIp = clientIp;
+
         ServerHttpRequest modifiedRequest = serverHttpRequest.mutate()
-                .header("X-Issuer-Name", issuerName)
+                .headers(headers -> {
+                    headers.remove("X-Issuer-Name");
+                    if (StringUtils.hasText(issuerName)) {
+                        headers.set("X-Issuer-Name", issuerName);
+                    }
+
+                    // Never forward a client-supplied X-Client-IP header.
+                    headers.remove(TrustedClientIpResolver.CLIENT_IP_HEADER);
+                    if (StringUtils.hasText(resolvedClientIp)) {
+                        headers.set(TrustedClientIpResolver.CLIENT_IP_HEADER, resolvedClientIp);
+                    }
+                })
                 .build();
+
+        log.info("IP DEBUG Gateway: outgoing header count={}",
+                modifiedRequest.getHeaders().getOrEmpty(TrustedClientIpResolver.CLIENT_IP_HEADER).size());
 
         ServerWebExchange finalExchange = mutatedExchange.mutate()
                 .request(modifiedRequest)
@@ -97,6 +149,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         if (!isAdminSecured && !isSecured) {
             if (routeValidator.isExpiredPasswordRequest(serverHttpRequest)) {
                 log.debug("Forwarding expired-password request for current-password verification");
+            }
+            if (routeValidator.isOtpAuthenticationRequest(serverHttpRequest)) {
+                log.debug("Forwarding OTP authentication request");
             }
             return handlePublic(finalExchange, chain);
         }
@@ -126,7 +181,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
         Jws<Claims> claims;
         String tokenIssuer;
         try {
+            if(exchange.getRequest().getHeaders().getOrEmpty(HttpHeaders.AUTHORIZATION).size()!=1) throw new JwtException("Invalid authorization header count");
             claims = processAuthToken(authHeader);
+            if(claims.getPayload().getExpiration()==null || claims.getPayload().getIssuedAt()==null || !StringUtils.hasText(claims.getPayload().getSubject()) || !StringUtils.hasText(claims.getPayload().get("sid",String.class)) || !StringUtils.hasText(claims.getPayload().getId())) throw new JwtException("Missing session claims");
             tokenIssuer = claims.getPayload().get("iss", String.class);
         } catch (ExpiredJwtException e) {
             log.warn("JWT expired: method={}, path={}",
@@ -143,7 +200,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
 
         Mono<Void> flow = validateIssuerDomain(resolvedIssuer, tokenIssuer, apiResponse, messages, exchange)
                 .filter(Boolean::booleanValue)
-                .flatMap(valid -> chain.filter(exchange));
+                .flatMap(valid -> sessions.validate(authHeader).flatMap(ok -> { if(ok) return chain.filter(exchange); return handleTokenValidationError(apiResponse,messages,exchange,ApiResponseCode.ERROR_MSG_TOKEN_VALIDATION); }));
 
         return withAuthErrorHandling(flow, exchange, messages);
     }
@@ -159,6 +216,14 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
             List<String> messages) {
 
         return publisher
+                .onErrorResume(org.springframework.web.server.ResponseStatusException.class, ex -> {
+                    if (exchange.getResponse().isCommitted()) return Mono.empty();
+                    ApiResponse<Object> error = new ApiResponse<>();
+                    error.setStatus(CommonResponseCodes.ERROR);
+                    error.setStatusCode(ex.getStatusCode().value());
+                    error.setMessages(List.of(ex.getReason() == null ? "Request failed" : ex.getReason()));
+                    return onErrorTyped(exchange, HttpStatus.valueOf(ex.getStatusCode().value()), error);
+                })
 
                 // ✅ Auth / validation errors BEFORE routing only
                 .onErrorResume(ApiResponseException.class, ex -> {
@@ -216,16 +281,16 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
                     // ✅ Only true pre-routing auth failures reach here
                     messages.clear();
                     messages.add(CommonResponseCodes.ERROR_MSG);
-                    messages.add("Unauthorized");
+                    messages.add("Service temporarily unavailable");
 
                     ApiResponse<Object> errorResponse = new ApiResponse<>();
                     errorResponse.setStatus(CommonResponseCodes.ERROR);
-                    errorResponse.setStatusCode(HttpStatus.UNAUTHORIZED.value());
+                    errorResponse.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE.value());
                     errorResponse.setMessages(messages);
 
                     return onErrorTyped(
                             exchange,
-                            HttpStatus.UNAUTHORIZED,
+                            HttpStatus.SERVICE_UNAVAILABLE,
                             errorResponse);
                 });
     }
@@ -290,9 +355,9 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
             ServerWebExchange exchange) {
 
         // ✅ Validate issuer vs request domain
-        if (StringUtils.hasText(issuerName)
-                && StringUtils.hasText(issuer)
-                && !issuerName.equalsIgnoreCase(issuer)) {
+        if (!StringUtils.hasText(issuerName)
+                || !StringUtils.hasText(issuer)
+                || !issuerName.equalsIgnoreCase(issuer)) {
 
             // ✅ CLEAR previous messages (IMPORTANT)
             messages.clear();
@@ -307,7 +372,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
 
             // ✅ Security‑relevant client error → WARN (correct)
             log.warn(
-                    "Issuer domain mismatch: expected={}, actual={}, method={}, path={}",
+                    "Issuer validation failed: expected={}, actual={}, method={}, path={}",
                     issuerName,
                     issuer,
                     exchange.getRequest().getMethod(),
@@ -358,6 +423,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
     }
 
     private Mono<Void> onError(ServerWebExchange exchange, HttpStatus statusCode, ApiResponse<?> apiResponse) {
+        exchange.getResponse().getHeaders().setCacheControl("no-store");
 
         ServerHttpResponse response = exchange.getResponse();
         if (response.isCommitted()) {

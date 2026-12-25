@@ -144,7 +144,7 @@ public class BannerDetailsContoller {
 
     private java.time.LocalDateTime parseBannerDate(String value) {
         return StringUtils.hasText(value)
-                ? java.time.OffsetDateTime.parse(value).withOffsetSameInstant(java.time.ZoneOffset.UTC)
+                ? java.time.OffsetDateTime.parse(value).withOffsetSameInstant(CommonResponseCodes.INDIA_ZONE_ID.getRules().getOffset(java.time.Instant.now()))
                         .toLocalDateTime()
                 : null;
     }
