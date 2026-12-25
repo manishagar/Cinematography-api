@@ -158,10 +158,14 @@ eureka:
     serviceUrl:
       defaultZone: http://127.0.0.1:8761/eureka/
       # Eureka server endpoint for service registration
-      
+
 # ==========================================
 # Phase 5 - Multi-Factor Authentication
 # ==========================================
 app:
   mfa:
     super-admin-user-ids: "${MFA_SUPER_ADMIN_USER_IDS:1}"
+    enforcement-editing-enabled: false
+    reauthentication:
+      max-attempts: 5
+      lock-duration-minutes: 15

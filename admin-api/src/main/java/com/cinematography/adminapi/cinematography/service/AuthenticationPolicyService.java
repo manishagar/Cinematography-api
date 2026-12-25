@@ -14,6 +14,7 @@ import com.cinematography.adminapi.cinematography.repository.*;
 public class AuthenticationPolicyService {
     private final AuthenticationSettingsCacheService cache;
     public AuthenticationSettingsDetails current() { return cache.current(); }
+    public AuthenticationSettingsDetails currentLocked() { return cache.currentLocked(); }
     // Internal policy access only. Existing authentication flows are not wired in Step 5.6.
 }
 

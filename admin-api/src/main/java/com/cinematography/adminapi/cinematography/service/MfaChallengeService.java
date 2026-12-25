@@ -22,6 +22,7 @@ public class MfaChallengeService {
     private final MfaSecretCipher cipher;
     private final TotpService totp;
     private final RecoveryCodeConsumptionService recoveryCodes;
+    private final MfaLoginAttemptService loginAttempts;
     private final SecureRandom random = new SecureRandom();
 
     public record Challenge(String challengeId, int expiresInSeconds) {}
@@ -36,7 +37,7 @@ public class MfaChallengeService {
     public Challenge create(long userId, String loginMethod) {
         if (!"PASSWORD".equals(loginMethod) && !"EMAIL_OTP".equals(loginMethod))
             throw new IllegalArgumentException("Unsupported login method");
-        var policy = policies.current();
+        var policy = policies.currentLocked();
         if (!policy.enabled() || credential(userId) == null)
             throw new IllegalStateException("MFA unavailable");
         byte[] token = new byte[32];
@@ -60,7 +61,7 @@ public class MfaChallengeService {
         if (challengeId == null || !challengeId.matches("[A-Za-z0-9_-]{43}"))
             return failure(Outcome.INVALID);
         String hash = hash(challengeId);
-        var policy = policies.current();
+        var policy = policies.currentLocked();
         if (!policy.enabled()) return failure(Outcome.UNAVAILABLE);
         // Lock account credential before challenge to keep a consistent lock order.
         var owners = db.query("SELECT user_id FROM dbo.user_mfa_challenges WHERE challenge_hash=?",
@@ -83,12 +84,7 @@ public class MfaChallengeService {
         if (p.version()==null || p.version()!=policy.version()) return failure(Outcome.UNAVAILABLE);
         if (p.attempts()>=p.maxAttempts()) return failure(Outcome.LOCKED);
         // The account credential lock above serializes attempts across challenges and login methods.
-        Integer recent = db.queryForObject("""
-            SELECT COUNT(*) FROM dbo.user_mfa_login_attempts
-            WHERE user_id=? AND attempted_at>DATEADD(minute,-15,SYSUTCDATETIME())
-            """, Integer.class, p.userId());
-        if (recent != null && recent >= policy.maxAttempts()) return failure(Outcome.LOCKED);
-        db.update("INSERT INTO dbo.user_mfa_login_attempts(user_id,attempted_at) VALUES (?,SYSUTCDATETIME())",p.userId());
+        if (!loginAttempts.admit(p.userId(), policy.maxAttempts())) return failure(Outcome.LOCKED);
         boolean recovery = code != null && code.matches("[0-9a-fA-F]{32}");
         long step = -1;
         boolean valid;

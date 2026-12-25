@@ -48,6 +48,7 @@ public class PasswordLoginService {
  @Transactional public Result login(String email,String password,String captchaToken,String challengeId,String code,HttpServletRequest req,HttpServletResponse res){
   if(!sessions.enabled())return new Result(503,"Session security unavailable",null,null);
   sessions.checkOrigin(req);
+  var lockedMfaPolicy = mfaPolicy.currentLocked();
   LoginPolicyService.Policy policy;
   try { policy=loginPolicy.current(); } catch(org.springframework.web.server.ResponseStatusException e){return new Result(503,"Login service unavailable. Please try again later.",null,null);}
   if(!policy.password())return new Result(403,"Password login unavailable",null,null);
@@ -72,7 +73,7 @@ public class PasswordLoginService {
   db.update("UPDATE dbo.users SET failed_login_attempts=0,account_locked_until=NULL WHERE user_id=?",u.id);
   if(u.forced||(passwordPolicy.expiryPolicy().enabled()&&(u.expiry==null||!u.expiry.isAfter(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))))))return new Result(403,"Your password has expired. Please change your password.",null,u.username);
   if(migrate&&"LEGACY_PBKDF2".equals(u.algorithm))db.update("UPDATE dbo.users SET password=?,password_algorithm='ARGON2ID',password_migrated_at=? WHERE user_id=?",credentials.encode(password),now,u.id);
-  var mp=mfaPolicy.current();
+  var mp=lockedMfaPolicy;
   boolean enrolled=Boolean.TRUE.equals(db.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.user_mfa WHERE user_id=? AND enabled=1) THEN 1 ELSE 0 END",Boolean.class,u.id));
   boolean verified=false;
   if(enrolled || mfaPolicy.required(mp,u.id)){

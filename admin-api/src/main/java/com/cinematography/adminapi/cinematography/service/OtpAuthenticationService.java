@@ -143,8 +143,13 @@ public class OtpAuthenticationService {
     /**
      * Verify OTP and generate JWT.
      */
+    public static final class OtpRejectedException extends OtpAuthenticationException {
+        public OtpRejectedException() { super("Invalid or expired OTP. Please try again.", 401); }
+    }
+
+    @org.springframework.transaction.annotation.Transactional(noRollbackFor = OtpRejectedException.class)
     public OtpLoginResponseDetails verifyOtp(
-            VerifyOtpDetails details, String clientIp) {
+            VerifyOtpDetails details, String clientIp, jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
 
         validateOtpEnabled();
         if(captchaGate.required(clientIp,"OTP")&&!captcha.verify(details.getCaptchaToken()))throw new OtpAuthenticationException("CAPTCHA_REQUIRED",428);
@@ -162,35 +167,44 @@ public class OtpAuthenticationService {
                         details.getChallengeId())
                         .toString());
 
+        validateOtpEnabledLocked();
+        var policy = mfaPolicy.currentLocked();
         Optional<OtpTransactionService.VerifiedUser> result =
                 otpTransactionService.verifyAndConsume(
                         details);
 
         if (result.isEmpty()) {
 
-            throw new OtpAuthenticationException(
-                    "Invalid or expired OTP. Please try again.",
-                    401);
+            throw new OtpRejectedException();
         }
 
         OtpTransactionService.VerifiedUser user =
                 result.get();
 
-        var policy = mfaPolicy.current();
         boolean enrolled = Boolean.TRUE.equals(db.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.user_mfa WHERE user_id=? AND enabled=1) THEN 1 ELSE 0 END", Boolean.class, user.userId()));
         if (enrolled || mfaPolicy.required(policy,user.userId())) {
             if (!enrolled || !policy.enabled()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "MFA unavailable or enrollment required");
             var challenge = mfaChallenges.create(user.userId(), "EMAIL_OTP");
             return OtpLoginResponseDetails.builder().mfaChallengeId(challenge.challengeId()).mfaExpiresInSeconds(challenge.expiresInSeconds()).build();
         }
-        return issueLegacy(user);
+        var login = issueLegacy(user);
+        login.setToken(sessions.start(login.getToken(), "EMAIL_OTP", request, response));
+        return login;
     }
 
+    // Only an ordinary rejected verification commits its failed-attempt update.
+    // Any later failure must roll back challenge, recovery code and session writes.
+    public static final class MfaRejectedException extends OtpAuthenticationException {
+        public MfaRejectedException(int status) { super("MFA verification failed", status); }
+    }
+
+    @org.springframework.transaction.annotation.Transactional(noRollbackFor = MfaRejectedException.class)
     public OtpLoginResponseDetails finishMfa(VerifyOtpDetails details, jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response) {
-        validateOtpEnabled();
+        validateOtpEnabledLocked();
+        mfaPolicy.currentLocked();
         var verification = mfaChallenges.verifyFor(details.getChallengeId(), details.getOtp(), null, "EMAIL_OTP");
         if (verification.outcome() != MfaChallengeService.Outcome.VERIFIED)
-            throw new OtpAuthenticationException("MFA verification failed", verification.outcome() == MfaChallengeService.Outcome.LOCKED ? 429 : 401);
+            throw new MfaRejectedException(verification.outcome() == MfaChallengeService.Outcome.LOCKED ? 429 : 401);
         var users = db.query("SELECT user_id,username,name,surname,email,role_id FROM dbo.users WHERE user_id=? AND status='ACTIVE' AND admin_locked=0 AND force_password_change=0 AND otp_login_enabled=1 AND email_verified=1 AND expiry>? AND (account_locked_until IS NULL OR account_locked_until<=SYSUTCDATETIME())", (r,i)->new OtpTransactionService.VerifiedUser(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),r.getLong(6)), verification.userId(), java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Kolkata")));
         if (users.isEmpty() || !otpProperties.getAllowedRoleIds().contains(users.getFirst().roleId()))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN);
@@ -278,6 +292,11 @@ private void deliverOtp(
                 .build();
     }
 
+
+    private void validateOtpEnabledLocked() {
+        if (!otpProperties.isEnabled() || !loginPolicy.currentLocked().emailOtp())
+            throw new OtpAuthenticationException("OTP authentication is unavailable.", 503);
+    }
 
     private void validateOtpEnabled() {
 

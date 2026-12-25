@@ -18,6 +18,7 @@ public class AuthenticationSettingsAccessService {
     private final SessionAuthenticationService sessions;
     private final PasswordCredentialService credentials;
     private final JdbcTemplate db;
+    @org.springframework.beans.factory.annotation.Autowired private MfaReauthenticationService mfaReauthentication;
     @Value("${microservice.security.authentication-settings.admin-ids:}") private String adminIds;
     @Value("${microservice.security.authentication-settings.writes-enabled:false}") private boolean writesEnabled;
     public boolean writesEnabled(){return writesEnabled;}
@@ -46,17 +47,9 @@ public class AuthenticationSettingsAccessService {
         var a=account(bearer);
         if(!writesEnabled) throw new AuthenticationSettingsException(HttpStatus.SERVICE_UNAVAILABLE,"Configuration writes disabled until enforcement integration is verified");
         if(!a.passwordEnabled() || password==null || password.isBlank() || password.length()>1024) throw new AuthenticationSettingsException(HttpStatus.FORBIDDEN,"Password reauthentication required");
-        // Existing session status holds the user lock in this transaction.
-        db.update("INSERT dbo.user_security_settings(user_id,created_by) SELECT ?,'SYSTEM' WHERE NOT EXISTS (SELECT 1 FROM dbo.user_security_settings WHERE user_id=?)",a.id(),a.id());
-        var now=LocalDateTime.now(ZoneOffset.UTC);
-        var locked=db.queryForObject("SELECT reauth_locked_until FROM dbo.user_security_settings WHERE user_id=?",(r,i)->r.getTimestamp(1)==null?null:r.getTimestamp(1).toLocalDateTime(),a.id());
-        if(locked!=null && locked.isAfter(now)) throw new AuthenticationSettingsException.ReauthenticationFailed(HttpStatus.TOO_MANY_REQUESTS);
-        if(locked!=null) db.update("UPDATE dbo.user_security_settings SET reauth_failures=0,reauth_locked_until=NULL WHERE user_id=?",a.id());
-        if(!credentials.matches(password,a.password(),a.algorithm())) {
-            db.update("UPDATE dbo.user_security_settings SET reauth_failures=reauth_failures+1,reauth_locked_until=CASE WHEN reauth_failures+1>=5 THEN ? ELSE NULL END WHERE user_id=?",now.plusMinutes(15),a.id());
+        if(!mfaReauthentication.reserve(a.id())) throw new AuthenticationSettingsException.ReauthenticationFailed(HttpStatus.TOO_MANY_REQUESTS);
+        if(!credentials.matches(password,a.password(),a.algorithm()))
             throw new AuthenticationSettingsException.ReauthenticationFailed(HttpStatus.FORBIDDEN);
-        }
-        db.update("UPDATE dbo.user_security_settings SET reauth_failures=0,reauth_locked_until=NULL WHERE user_id=?",a.id());
         return new Actor(a.id(),a.username(),trustedIp.resolveClientIp(request),auditAgent(request),UUID.randomUUID().toString());
     }
 }

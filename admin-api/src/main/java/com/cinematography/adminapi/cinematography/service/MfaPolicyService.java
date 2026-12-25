@@ -15,7 +15,10 @@ public class MfaPolicyService {
   return superAdmin ? p.superAdminRequired() : p.adminRequired();
  }
  public Policy current(){
-  var p=policies.current();
+  return map(policies.current());
+ }
+ public Policy currentLocked(){ return map(policies.currentLocked()); }
+ private Policy map(com.cinematography.adminapi.cinematography.dtos.AuthenticationSettingsDetails p){
   return new Policy(Boolean.TRUE.equals(p.getMfaEnabled()),Boolean.TRUE.equals(p.getMfaRequiredSuperAdmin()),Boolean.TRUE.equals(p.getMfaRequiredAdmin()),
    range(p.getMfaChallengeExpiryMinutes(),1,10),range(p.getMfaMaxAttempts(),3,10),range(p.getMfaRecoveryCodeCount(),5,10),range(p.getMfaChallengeRetentionDays(),1,365),java.util.Objects.requireNonNull(p.getSettingsVersion()));
  }

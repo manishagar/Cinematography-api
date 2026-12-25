@@ -139,13 +139,12 @@ public class OtpAuthenticationController {
                     ? adminServiceBundle.otpAuthenticationService.finishMfa(verifyOtpDetails, request, servletResponse)
                     : adminServiceBundle.otpAuthenticationService.verifyOtp(
                             verifyOtpDetails,
-                            trustedClientIpResolver.resolveClientIp(request));
+                            trustedClientIpResolver.resolveClientIp(request), request, servletResponse);
 
             if (response.getMfaChallengeId() != null) {
                 return ResponseEntity.status(HttpStatus.ACCEPTED).cacheControl(CacheControl.noStore())
                     .body(ApiResponse.success(response, List.of("Authenticator code required"), HttpStatus.ACCEPTED));
             }
-            if (!mfaStep) response.setToken(adminServiceBundle.sessions.start(response.getToken(),"EMAIL_OTP",request,servletResponse));
             List<String> messages = List.of(
                     "Login successful.");
 

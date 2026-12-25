@@ -107,6 +107,18 @@ public class SessionAuthenticationService {
  private static final class RefreshReuseException extends ResponseStatusException {
   RefreshReuseException(){super(HttpStatus.UNAUTHORIZED,"Refresh token reuse detected");}
  }
+ // Called inside the MFA mutation transaction; never commit revocation separately.
+ @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+ public void revokeAfterMfaChange(long userId,String reason){
+  if(!Set.of("MFA_ACTIVATED","MFA_DEACTIVATED","MFA_REPLACED").contains(reason))throw new IllegalArgumentException("Invalid MFA revocation reason");
+  lockUser(userId);
+  var ids=db.query("SELECT session_id FROM dbo.user_sessions WHERE user_id=? AND session_status='ACTIVE' ORDER BY session_id",(r,i)->r.getString(1),userId);
+  for(String id:ids){
+   terminate(id,"REVOKED",reason);
+   db.update("INSERT dbo.user_session_audit(session_id,user_id,username,login_method,action,action_status,created_by) SELECT s.session_id,s.user_id,u.username,s.login_method,'SESSION_REVOKED','SUCCESS','SYSTEM' FROM dbo.user_sessions s JOIN dbo.users u ON u.user_id=s.user_id WHERE s.session_id=?",id);
+  }
+  db.update("UPDATE t SET token_status='REVOKED',revoked_at=?,revocation_reason=?,modified_at=?,modified_by='SYSTEM' FROM dbo.refresh_tokens t JOIN dbo.user_sessions s ON s.session_id=t.session_id WHERE s.user_id=? AND t.token_status='ACTIVE'",now(),reason,now(),userId);
+ }
  private void terminate(String id,String status,String reason){
   LocalDateTime n=now();
   db.update("UPDATE dbo.user_sessions SET session_status=?,revoked_at=CASE WHEN ?='REVOKED' THEN ? ELSE revoked_at END,revocation_reason=?,modified_at=?,modified_by='SYSTEM' WHERE session_id=? AND session_status='ACTIVE'",status,status,n,reason,n,id);
