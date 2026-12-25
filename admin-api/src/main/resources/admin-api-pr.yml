@@ -1,5 +1,6 @@
 # Server networking, TLS termination, and embedded container configuration
 server:
+  port: 8081  # HTTPS listener port for the service
   address: 127.0.0.1
   forward-headers-strategy: none
   port: 8081
@@ -9,8 +10,8 @@ server:
     key-store: ${KEYSTORE_PATH}
     key-store-password: ${KEYSTORE_PASSWORD}
     key-store-type: ${KEYSTORE_TYPE}
-    key-alias: cinematography-all
-    key-password: ${KEY_PASSWORD}
+    key-alias: cine-apis-all
+    key-password: ${KEYSTORE_PASSWORD}
     # TLS configuration for encrypted client communication
 
 # Database connectivity and persistence configuration
@@ -22,11 +23,14 @@ spring:
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
 
     hikari:
-      allow-pool-suspension: true
+      allow-pool-suspension: false
       maximum-pool-size: 10
       minimum-idle: 5
       idle-timeout: 600000
       max-lifetime: 1800000
+      connection-timeout: 30000
+      validation-timeout: 5000
+      # Production-tuned connection pooling for reliability and fast failure
 
   jpa:
     database-platform: org.hibernate.dialect.SQLServerDialect
@@ -37,7 +41,7 @@ spring:
 # Application-level security configuration
 microservice:
   security:
-    salt: ${JWT_SALT}
+    salt: ${SECURITY_SALT}
 
     # Phase 5 - Security Center authorization (development)
     authentication-settings:
@@ -45,7 +49,7 @@ microservice:
       writes-enabled: true
 
     jwt:
-      secret-key: ${JWT_SECRET_KEY}
+      secret-key: ${JWT_TOKEN}
       expiration-time: 3600000
 
     # OTP authentication configuration
@@ -80,7 +84,7 @@ microservice:
         - 1
 
       # JWT issuer for OTP authentication
-      jwt-issuer: desktop-2bmnodr
+      jwt-issuer: ${JWT_ISSUER}
 
       # Separate HMAC-SHA256 secret key
       secret-key: ${OTP_SECRET_KEY}
@@ -112,9 +116,9 @@ microservice:
 
       enabled: true
 
-      issuer: desktop-2bmnodr
+      issuer: ${JWT_ISSUER}
 
-      origin: https://desktop-2bmnodr
+      origin: ${SESSION_ORIGIN}
 
       internal-key: ${SESSION_INTERNAL_KEY}
 
@@ -150,13 +154,14 @@ eureka:
     hostname: localhost
     prefer-ip-address: true
     ip-address: 127.0.0.1
+    securePort: ${server.port}
     securePortEnabled: true
     nonSecurePortEnabled: false
     # Instance identity and secure registration settings
 
   client:
     serviceUrl:
-      defaultZone: http://127.0.0.1:8761/eureka/
+      defaultZone: http://localhost:8761/eureka/
       # Eureka server endpoint for service registration
 
 # ==========================================
