@@ -163,9 +163,59 @@ eureka:
 # Phase 5 - Multi-Factor Authentication
 # ==========================================
 app:
+  authentication:
+    policy-editing:
+      # Batch H.1
+      login-password: true
+
+      # Batch H.2
+      otp-rate: true
+
+      # Batch H.3
+      session-jwt: true
+
+      # Batch H.4
+      recovery-email: true
+
+      # Batch H.5
+      reauthentication: true
+
+      # Batch H.6
+      trusted-device: true
+
+      # Batch H.8
+      account-actions: true
+
+      # Batch H.9
+      retention: ${AUTH_RETENTION_EDITING:true}
+      password-history: true
+      # Batch H.13
+      alerts: true
+
+      # Batch H.14
+      password-expiry: true
+
+      # Batch H.15
+      trusted-device-activation: true
+      emergency-sessions: true
+
+      # Batch H.19
+      maintenance: true
+
+      # Batch H.20
+      authentication-switches: true
+
+      # Batch H.21
+      ip-rule-management: true
+      ip-enforcement: true
+
+  session:
+    reconciliation-enabled: true
+
   mfa:
     super-admin-user-ids: "${MFA_SUPER_ADMIN_USER_IDS:1}"
     enforcement-editing-enabled: false
+
     reauthentication:
       max-attempts: 5
       lock-duration-minutes: 15

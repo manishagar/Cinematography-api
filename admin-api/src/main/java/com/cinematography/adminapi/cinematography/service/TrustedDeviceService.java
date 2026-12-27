@@ -15,7 +15,7 @@ public class TrustedDeviceService {
  static String hash(String value){try{return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));}catch(java.security.GeneralSecurityException e){throw new IllegalStateException(e);}}
  @Transactional(noRollbackFor=ReauthDenied.class)
  public Enrollment enroll(String bearer,String name,String password,HttpServletRequest request){
-  sessions.checkOrigin(request); var session=sessions.status(bearer,false); var p=policies.current();
+  sessions.checkOrigin(request); var session=sessions.status(bearer,false); var p=policies.currentLocked();
   if(!Boolean.TRUE.equals(p.getTrustedDevicesEnabled()))throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Trusted devices disabled");
   if(name==null||name.isBlank()||name.length()>150||password==null||password.isEmpty()||password.length()>1024)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   int days=p.getTrustedDeviceValidityDays(),limit=p.getMaxTrustedDevicesPerUser(),attempts=p.getReauthMaxAttempts(),minutes=p.getReauthLockDurationMinutes();
@@ -39,7 +39,7 @@ public class TrustedDeviceService {
  // Informational validation only; never grants authentication or bypasses MFA.
  @Transactional public boolean validate(String bearer,String token,HttpServletRequest request){
   sessions.checkOrigin(request);var session=sessions.status(bearer,false);
-  if(!Boolean.TRUE.equals(policies.current().getTrustedDevicesEnabled())||token==null||!token.matches("[0-9a-f]{64}"))return false;
+  if(!Boolean.TRUE.equals(policies.currentLocked().getTrustedDevicesEnabled())||token==null||!token.matches("[0-9a-f]{64}"))return false;
   return db.update("UPDATE d SET last_used_at=SYSUTCDATETIME() FROM dbo.user_trusted_devices d JOIN dbo.user_sessions s ON s.user_id=d.user_id WHERE s.session_id=? AND d.trust_token_hash=? AND d.revoked_at IS NULL AND d.trust_expires_at>SYSUTCDATETIME()",session.sessionId(),hash(token))==1;
  }
 }
