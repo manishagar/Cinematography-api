@@ -13,5 +13,5 @@ import jakarta.servlet.http.HttpServletRequest;
 public class AuthenticationCapabilitiesController {
  private final AuthenticationCapabilitiesService policy;
  @GetMapping @Operation(summary="Public supported login capabilities, not account eligibility")
- public ResponseEntity<AuthenticationCapabilitiesDetails> capabilities(){return AuthenticationSettingsController.ok(policy.capabilities());}
+ public ResponseEntity<AuthenticationCapabilitiesDetails> capabilities(){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(policy.capabilities());}
 }

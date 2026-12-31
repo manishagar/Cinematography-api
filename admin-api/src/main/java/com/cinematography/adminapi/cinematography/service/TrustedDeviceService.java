@@ -6,6 +6,14 @@ public class TrustedDeviceService {
  private final AuthenticationPolicyService policies; private final PasswordCredentialService credentials; private final com.cinematography.adminapi.cinematography.util.TrustedClientIpResolver trustedIp;
  private final java.security.SecureRandom random=new java.security.SecureRandom();
  @Transactional public List<Map<String,Object>> list(String bearer){var s=sessions.status(bearer,false);return db.queryForList("SELECT d.trusted_device_id,d.device_name,d.trusted_at,d.trust_expires_at,d.last_used_at,d.ip_address FROM dbo.user_trusted_devices d JOIN dbo.user_sessions s ON s.user_id=d.user_id WHERE s.session_id=? AND d.revoked_at IS NULL AND d.trust_expires_at>SYSUTCDATETIME() ORDER BY d.trusted_at DESC",s.sessionId());}
+ @Transactional public Map<String,Object> readiness(String bearer){
+  var session=sessions.status(bearer,false); var p=policies.currentLocked();
+  var passwordEnabled=db.queryForObject("SELECT u.password_login_enabled FROM dbo.users u JOIN dbo.user_sessions s ON s.user_id=u.user_id WHERE s.session_id=?",Boolean.class,session.sessionId());
+  Integer days=p.getTrustedDeviceValidityDays(), limit=p.getMaxTrustedDevicesPerUser(), attempts=p.getReauthMaxAttempts(), minutes=p.getReauthLockDurationMinutes();
+  boolean enabled=Boolean.TRUE.equals(p.getTrustedDevicesEnabled());
+  boolean ready=enabled && Boolean.TRUE.equals(passwordEnabled) && days!=null && days>=1 && days<=90 && limit!=null && limit>=1 && limit<=10 && attempts!=null && attempts>=3 && attempts<=10 && minutes!=null && minutes>=5 && minutes<=60;
+  Map<String,Object> result=new LinkedHashMap<>(); result.put("enabled",enabled); result.put("enrollmentReady",ready); result.put("validityDays",days); result.put("maxDevices",limit); return result;
+ }
  @Transactional public int revoke(String bearer,long id,HttpServletRequest request){sessions.checkOrigin(request);var s=sessions.status(bearer,false);return db.update("UPDATE d SET revoked_at=SYSUTCDATETIME(),revoked_by=d.user_id,revocation_reason='USER_REQUEST' FROM dbo.user_trusted_devices d JOIN dbo.user_sessions s ON s.user_id=d.user_id WHERE s.session_id=? AND d.trusted_device_id=? AND d.revoked_at IS NULL",s.sessionId(),id);}
  @Transactional public int revokeAll(String bearer,HttpServletRequest request){sessions.checkOrigin(request);var s=sessions.status(bearer,false);return db.update("UPDATE d SET revoked_at=SYSUTCDATETIME(),revoked_by=d.user_id,revocation_reason='USER_REQUEST_ALL' FROM dbo.user_trusted_devices d JOIN dbo.user_sessions s ON s.user_id=d.user_id WHERE s.session_id=? AND d.revoked_at IS NULL",s.sessionId());}
  @Transactional public int expire(){return db.update("UPDATE TOP (500) dbo.user_trusted_devices SET revoked_at=SYSUTCDATETIME(),revocation_reason='EXPIRED' WHERE revoked_at IS NULL AND trust_expires_at<=SYSUTCDATETIME()");}

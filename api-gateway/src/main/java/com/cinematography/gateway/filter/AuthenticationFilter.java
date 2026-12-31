@@ -45,6 +45,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
     private final ObservationRegistry observationRegistry;
     private final RouteValidator routeValidator;
     private final TrustedClientIpResolver trustedClientIpResolver;
+    private final com.cinematography.gateway.service.IpEnforcementService ipEnforcement;
 
     private static final String TRACE_ID_HEADER = "X-Trace-Id";
     private static final String SPAN_ID_HEADER = "X-Span-Id";
@@ -123,6 +124,7 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
 
         ServerHttpRequest modifiedRequest = serverHttpRequest.mutate()
                 .headers(headers -> {
+                    headers.remove("X-IP-Probe");
                     headers.remove("X-Issuer-Name");
                     if (StringUtils.hasText(issuerName)) {
                         headers.set("X-Issuer-Name", issuerName);
@@ -143,6 +145,26 @@ public class AuthenticationFilter implements GatewayFilter, Ordered {
                 .request(modifiedRequest)
                 .build();
 
+        if (serverHttpRequest.getURI().getPath().startsWith("/admin/users/admin/")) {
+            return ipEnforcement.decide(resolvedClientIp).flatMap(status -> {
+                if (status == 204) {
+                    if (HttpMethod.GET.equals(serverHttpRequest.getMethod()) && "/admin/users/admin/authentication/ip-enforcement-readiness".equals(serverHttpRequest.getURI().getPath())) {
+                        return ipEnforcement.connectivityProbe(resolvedClientIp).flatMap(probe -> {
+                            var signed = ipEnforcement.signProbe(resolvedClientIp, probe);
+                            var req = finalExchange.getRequest().mutate().headers(h -> h.set("X-IP-Probe", signed)).build();
+                            return continueAuthentication(finalExchange.mutate().request(req).build(), chain, serverHttpRequest, issuerName, apiResponse, messages);
+                        });
+                    }
+                    return continueAuthentication(finalExchange, chain, serverHttpRequest, issuerName, apiResponse, messages);
+                }
+                finalExchange.getResponse().setStatusCode(HttpStatus.valueOf(status));
+                finalExchange.getResponse().getHeaders().setCacheControl("no-store");
+                return finalExchange.getResponse().setComplete();
+            });
+        }
+        return continueAuthentication(finalExchange, chain, serverHttpRequest, issuerName, apiResponse, messages);
+    }
+    private Mono<Void> continueAuthentication(ServerWebExchange finalExchange, GatewayFilterChain chain, ServerHttpRequest serverHttpRequest, String issuerName, ApiResponse<?> apiResponse, List<String> messages) {
         boolean isAdminSecured = routeValidator.isSecuredAdmin(serverHttpRequest);
         boolean isSecured = routeValidator.isSecured(serverHttpRequest);
 

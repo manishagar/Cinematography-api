@@ -17,6 +17,7 @@ public class MfaEnforcementReadinessController {
   access.read(bearer);
   var total=db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.users WHERE role_id=1 AND status='ACTIVE'",Long.class);
   var missing=db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.users u WHERE u.role_id=1 AND u.status='ACTIVE' AND NOT EXISTS (SELECT 1 FROM dbo.user_mfa m WHERE m.user_id=u.user_id AND m.enabled=1)",Long.class);
-  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("activeAdministrators",total,"missingEnrollment",missing,"enrollmentPrerequisiteMet",total>0 && missing==0,"enrolledAdministrators",total-missing,"enforcementEditingEnabled",enforcementEditingEnabled));
+  var unlocked=db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.users WHERE role_id=1 AND status='ACTIVE' AND admin_locked=0",Long.class);
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("readyForEnforcement",false,"blocker", "MFA login and emergency recovery verification required", "unlockedAdministrators",unlocked,"administratorPresent",total>0,"activeAdministrators",total,"missingEnrollment",missing,"enrollmentPrerequisiteMet",unlocked>0 && missing==0,"enrolledAdministrators",total-missing,"enforcementEditingEnabled",enforcementEditingEnabled));
  }
 }

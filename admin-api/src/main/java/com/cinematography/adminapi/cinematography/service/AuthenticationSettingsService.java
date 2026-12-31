@@ -107,6 +107,8 @@ public class AuthenticationSettingsService {
         return allowed;
     }
     private void requireWritableChanges(java.util.Collection<String> changed) {
+        if(changed.contains("ipAccessEnabled") || changed.contains("ipAccessMode"))
+            throw new AuthenticationSettingsException(HttpStatus.FORBIDDEN,"IP activation requires dedicated verified recovery and enforcement workflow");
         if(!access.writesEnabled()) throw new AuthenticationSettingsException(HttpStatus.SERVICE_UNAVAILABLE,"Configuration writes disabled");
         if(!writableFields().containsAll(changed)) throw new AuthenticationSettingsException(HttpStatus.FORBIDDEN,"Requested policy changes are not enabled");
     }
@@ -125,6 +127,10 @@ public class AuthenticationSettingsService {
             // Conservative initial rollout: require every active role-1 account to be enrolled
             // before either mandatory policy is enabled, regardless of its classification.
             if(Boolean.TRUE.equals(body.getMfaRequiredAdmin()) || Boolean.TRUE.equals(body.getMfaRequiredSuperAdmin())) {
+                if(!Boolean.TRUE.equals(body.getMfaEnabled()))
+                    throw new AuthenticationSettingsException(HttpStatus.CONFLICT,"Mandatory MFA requires global MFA");
+                if(db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.users WHERE role_id=1 AND status='ACTIVE' AND admin_locked=0",Long.class)==0)
+                    throw new AuthenticationSettingsException(HttpStatus.CONFLICT,"At least one active unlocked administrator is required");
                 if(db.queryForObject("SELECT COUNT(*) FROM dbo.users u WHERE u.role_id=1 AND u.status='ACTIVE' AND NOT EXISTS (SELECT 1 FROM dbo.user_mfa m WHERE m.user_id=u.user_id AND m.enabled=1)",Integer.class)>0)
                     throw new AuthenticationSettingsException(HttpStatus.CONFLICT,"All active administrators must enroll before mandatory MFA is enabled");
             }

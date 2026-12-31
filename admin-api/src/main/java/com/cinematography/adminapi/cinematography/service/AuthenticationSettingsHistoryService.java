@@ -18,7 +18,10 @@ public class AuthenticationSettingsHistoryService {
     private final AuthenticationSettingsHistoryRepository repository;
     private final JdbcTemplate db;
     public String snapshot() {
-        return db.queryForObject("SELECT * FROM dbo.authentication_settings WHERE settings_id=1 FOR JSON PATH, INCLUDE_NULL_VALUES, WITHOUT_ARRAY_WRAPPER",String.class);
+        // Scalar subquery prevents SQL Server from returning long JSON in multiple rows.
+        String json = db.queryForObject("SELECT (SELECT * FROM dbo.authentication_settings WHERE settings_id=1 FOR JSON PATH, INCLUDE_NULL_VALUES, WITHOUT_ARRAY_WRAPPER)", String.class);
+        if (json == null || json.isBlank()) throw AuthenticationSettingsException.unavailable();
+        return json;
     }
     public AuthenticationSettingsHistoryValue version(long version) {
         return repository.findBySettingsIdAndNewVersion(1L,version).orElseThrow(() -> new AuthenticationSettingsException(HttpStatus.NOT_FOUND,"Configuration version not found"));

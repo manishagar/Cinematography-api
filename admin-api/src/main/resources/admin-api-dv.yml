@@ -37,6 +37,10 @@ spring:
 # Application-level security configuration
 microservice:
   security:
+
+    # Batch 9.5.8H.21D.1 - Internal IP decision security
+    ip:
+      internal-key: ${IP_INTERNAL_KEY}
     salt: ${JWT_SALT}
 
     # Phase 5 - Security Center authorization (development)
@@ -219,3 +223,7 @@ app:
     reauthentication:
       max-attempts: 5
       lock-duration-minutes: 15
+
+banner:
+  upload:
+    directory: ${FILE_UPLOAD_BASE_DIR:${java.io.tmpdir}/cinematography-uploads}

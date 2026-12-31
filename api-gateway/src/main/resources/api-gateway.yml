@@ -84,7 +84,7 @@ cinematography:
 # External GUI access configuration
 api:
   gui:
-    baseUrlUI: "https://desktop-2bmnodr,https://192.168.0.105"
+    baseUrlUI: "https://desktop-2bmnodr,https://192.168.0.106"
     # Allowed UI origins for browser-based access
 
 # Application observability: health, metrics, and distributed tracing

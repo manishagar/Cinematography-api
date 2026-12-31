@@ -13,7 +13,8 @@ public class EmergencySessionRevocationService {
  private final JdbcTemplate db;
  private final AuthenticationSettingsAccessService access;
  @Transactional public long preview(String bearer,long userId){
-  var actor=access.read(bearer); if(userId<=0||actor.id()==userId)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+  var actor=access.read(bearer); if(userId<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+  if(actor.id()==userId)throw new ResponseStatusException(HttpStatus.FORBIDDEN);
   var roles=db.queryForList("SELECT role_id FROM dbo.users WHERE user_id=?",Long.class,userId);
   if(roles.size()!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND);
   if(roles.getFirst()==1L)throw new ResponseStatusException(HttpStatus.FORBIDDEN);
