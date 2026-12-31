@@ -11,6 +11,8 @@ public class AuthenticationSettingsValidator implements Validator {
     @Override public void validate(Object target, Errors e) {
         AuthenticationSettingsUpdateDetails d = (AuthenticationSettingsUpdateDetails) target;
         if (d.getPasswordLoginEnabled() == null) e.rejectValue("passwordLoginEnabled", "required", "Required");
+        if (!Boolean.TRUE.equals(d.getPasswordLoginEnabled()) && !Boolean.TRUE.equals(d.getEmailOtpLoginEnabled()))
+            e.rejectValue("emailOtpLoginEnabled","login.required","At least one supported login method is required");
         if (d.getEmailOtpLoginEnabled() == null) e.rejectValue("emailOtpLoginEnabled", "required", "Required");
         if (d.getMobileOtpLoginEnabled() == null) e.rejectValue("mobileOtpLoginEnabled", "required", "Required");
         range(e, "maxFailedLoginAttempts", d.getMaxFailedLoginAttempts(), 3, 10);
@@ -95,6 +97,13 @@ public class AuthenticationSettingsValidator implements Validator {
         range(e, "reauthValidityMinutes", d.getReauthValidityMinutes(), 1, 10);
         range(e, "reauthMaxAttempts", d.getReauthMaxAttempts(), 3, 10);
         range(e, "reauthLockDurationMinutes", d.getReauthLockDurationMinutes(), 5, 60);
+        if (Boolean.TRUE.equals(d.getMaintenanceEnabled()) && Boolean.TRUE.equals(d.getMaintenanceBlockNewLogins())) {
+            if (d.getMaintenanceStartAt()==null || d.getMaintenanceEndAt()==null ||
+                d.getMaintenanceEndAt().isAfter(d.getMaintenanceStartAt().plusHours(1)))
+                e.rejectValue("maintenanceEndAt","bounded","A UTC maintenance window of at most one hour is required");
+            if (!Boolean.TRUE.equals(d.getMaintenancePreserveSessions()))
+                e.rejectValue("maintenancePreserveSessions","required","Existing sessions must be preserved");
+        }
         if (d.getMaintenanceEnabled() == null) e.rejectValue("maintenanceEnabled", "required", "Required");
         if (d.getMaintenanceBlockNewLogins() == null) e.rejectValue("maintenanceBlockNewLogins", "required", "Required");
         if (d.getMaintenancePreserveSessions() == null) e.rejectValue("maintenancePreserveSessions", "required", "Required");

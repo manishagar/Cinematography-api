@@ -15,4 +15,7 @@ public class AuthenticationCapabilitiesDetails {
     private Boolean emailOtpLoginEnabled;
     private Boolean passwordRecoveryEnabled;
     private Boolean captchaEnabled;
+    private Boolean maintenanceActive;
+    private String maintenanceMessage;
+    private String maintenanceEndAt;
 }

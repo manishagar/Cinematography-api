@@ -14,6 +14,9 @@ public class AuthenticationCapabilitiesService {
   var policy=loginPolicy.current();
   result.setPasswordLoginEnabled(policy.password()); result.setPasswordRecoveryEnabled(policy.recovery());
   result.setEmailOtpLoginEnabled(policy.emailOtp() && otp.isEnabled() && otp.isEmailEnabled() && otp.getAllowedRoleIds()!=null && otp.getAllowedRoleIds().contains(1L));
+  result.setMaintenanceActive(policy.maintenanceActive());
+  result.setMaintenanceMessage(policy.maintenanceMessage());
+  result.setMaintenanceEndAt(policy.maintenanceEndAt()==null ? null : policy.maintenanceEndAt().atOffset(java.time.ZoneOffset.UTC).toString());
   result.setCaptchaEnabled(captcha); return result;
  }
 }

@@ -9,14 +9,20 @@ import lombok.RequiredArgsConstructor;
 import jakarta.servlet.http.HttpServletRequest;
 @Service @RequiredArgsConstructor
 public class EmergencySessionRevocationService {
+ @org.springframework.beans.factory.annotation.Value("${app.authentication.policy-editing.emergency-sessions:false}") private boolean emergencyEnabled;
  private final JdbcTemplate db;
  private final AuthenticationSettingsAccessService access;
  @Transactional public long preview(String bearer,long userId){
-  var actor=access.read(bearer); if(userId<=0||actor.id()==userId)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+  var actor=access.read(bearer); if(userId<=0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+  if(actor.id()==userId)throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+  var roles=db.queryForList("SELECT role_id FROM dbo.users WHERE user_id=?",Long.class,userId);
+  if(roles.size()!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+  if(roles.getFirst()==1L)throw new ResponseStatusException(HttpStatus.FORBIDDEN);
   return db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.user_sessions WHERE user_id=? AND session_status='ACTIVE'",Long.class,userId);
  }
  @Transactional(noRollbackFor=AuthenticationSettingsException.ReauthenticationFailed.class)
  public int revoke(String bearer,long userId,String password,String reason,HttpServletRequest request){
+  if(!emergencyEnabled)throw new ResponseStatusException(HttpStatus.FORBIDDEN);
   if(userId<=0||reason==null||reason.strip().length()<5||reason.length()>250)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   var actor=access.write(bearer,password,request);
   if(actor.id()==userId)throw new ResponseStatusException(HttpStatus.FORBIDDEN);

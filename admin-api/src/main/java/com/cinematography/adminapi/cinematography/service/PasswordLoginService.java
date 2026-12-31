@@ -31,7 +31,7 @@ public class PasswordLoginService {
  @Value("${app.password.migrate-on-login:false}") private boolean migrate;
  public record Result(int status,String message,String token,String username,String challengeId,Integer expiresInSeconds){
  public Result(int status,String message,String token,String username){this(status,message,token,username,null,null);}@Override public String toString(){return "LoginResult[status="+status+"]";}}
- private record User(long id,String username,String password,String algorithm,boolean enabled,int failures,LocalDateTime locked,LocalDateTime expiry,long role,boolean forced){}
+ private record User(long id,String username,String password,String algorithm,boolean enabled,int failures,LocalDateTime locked,LocalDateTime expiry,long role,boolean forced,String status,boolean adminLocked){}
  private String hash(String s){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
  private boolean allow(String key,RateLimitPolicyService.Limit limit,LocalDateTime now){
   var rows=db.query("SELECT window_start,attempts FROM dbo.password_login_rate WITH (UPDLOCK,HOLDLOCK) WHERE bucket=?",(r,i)->Map.entry(r.getTimestamp(1).toLocalDateTime(),r.getInt(2)),key);
@@ -50,7 +50,7 @@ public class PasswordLoginService {
   sessions.checkOrigin(req);
   var lockedMfaPolicy = mfaPolicy.currentLocked();
   LoginPolicyService.Policy policy;
-  try { policy=loginPolicy.current(); } catch(org.springframework.web.server.ResponseStatusException e){return new Result(503,"Login service unavailable. Please try again later.",null,null);}
+  try { policy=loginPolicy.currentLocked(); } catch(org.springframework.web.server.ResponseStatusException e){return new Result(503,"Login service unavailable. Please try again later.",null,null);}
   if(!policy.password())return new Result(403,"Password login unavailable",null,null);
   if(email==null||email.isBlank()||email.length()>254||password==null||password.isEmpty()||password.length()>1024)return new Result(400,"Invalid login request",null,null);
   email=email.strip().toLowerCase(Locale.ROOT);
@@ -60,11 +60,19 @@ public class PasswordLoginService {
   catch(OtpAuthenticationException ex){return new Result(503,"Login service unavailable. Please try again later.",null,null);}
   if(!allow("IP:"+hash(ip),ratePolicy.limit("IP"),now)||!allow("EMAIL:"+hash(email),ratePolicy.limit("EMAIL"),now))return new Result(429,"Too many requests. Try again later.",null,null);
   if(captchaGate.required(ip,"PASSWORD")&&!captcha.verify(captchaToken))return new Result(428,"CAPTCHA_REQUIRED",null,null);
-  var users=db.query("SELECT user_id,username,password,password_algorithm,password_login_enabled,failed_login_attempts,account_locked_until,expiry,role_id,force_password_change FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE LOWER(TRIM(email))=? AND status='ACTIVE' AND admin_locked=0",(r,i)->new User(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getBoolean(5),r.getInt(6),r.getObject(7,LocalDateTime.class),r.getObject(8,LocalDateTime.class),r.getLong(9),r.getBoolean(10)),email);
+  var users=db.query("SELECT user_id,username,password,password_algorithm,password_login_enabled,failed_login_attempts,account_locked_until,expiry,role_id,force_password_change,status,admin_locked FROM dbo.users WITH (UPDLOCK,HOLDLOCK) WHERE LOWER(TRIM(email))=?",(r,i)->new User(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),r.getBoolean(5),r.getInt(6),r.getObject(7,LocalDateTime.class),r.getObject(8,LocalDateTime.class),r.getLong(9),r.getBoolean(10),r.getString(11),r.getBoolean(12)),email);
   Result invalid=new Result(401,"Invalid email or password.",null,null);
   if(users.size()!=1)return invalid;
   User u=users.getFirst();
-  if(!u.enabled||u.role!=1)return invalid;
+  if(u.role!=1)return invalid;
+  // Reveal account restrictions only after verifying the password.
+  if(!"ACTIVE".equalsIgnoreCase(u.status)||u.adminLocked){
+   if(!credentials.matches(password,u.password,u.algorithm))return invalid;
+   return new Result(403,u.adminLocked
+    ? "Your account has been locked by the administrator."
+    : "Your account is inactive. Please contact your administrator.",null,null);
+  }
+  if(!u.enabled)return invalid;
   if(u.locked!=null&&u.locked.isAfter(now))return invalid;
   int failures=u.locked!=null?0:u.failures;
   if(!credentials.matches(password,u.password,u.algorithm)){

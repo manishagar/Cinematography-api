@@ -2,6 +2,7 @@ package com.cinematography.adminapi.cinematography.controller;
 import org.springframework.web.bind.annotation.*; import org.springframework.http.*; import lombok.RequiredArgsConstructor; import jakarta.servlet.http.HttpServletRequest; import com.cinematography.adminapi.cinematography.service.TrustedDeviceService;
 @RestController @RequiredArgsConstructor @RequestMapping("/admin/users/admin/authentication/trusted-devices")
 public class TrustedDeviceController {private final TrustedDeviceService service;
+@GetMapping("/readiness") public ResponseEntity<?> readiness(@RequestHeader("Authorization") String bearer){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.readiness(bearer));}
 @GetMapping public ResponseEntity<?> list(@RequestHeader("Authorization") String bearer){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.list(bearer));}
 @PostMapping("/{id}/revoke") public ResponseEntity<Void> revoke(@RequestHeader("Authorization") String bearer,@PathVariable long id,HttpServletRequest request){service.revoke(bearer,id,request);return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();} @PostMapping("/revoke-all") public ResponseEntity<Void> revokeAll(@RequestHeader("Authorization") String bearer,HttpServletRequest request){service.revokeAll(bearer,request);return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();}
  public record Enroll(String name,String currentPassword){@Override public String toString(){return "Enroll[redacted]";}}

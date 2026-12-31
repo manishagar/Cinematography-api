@@ -1,6 +1,6 @@
 # Server networking, TLS termination, and embedded container configuration
 server:
-  address: 127.0.0.1
+  address: 0.0.0.0
   forward-headers-strategy: none
   port: 8443  # HTTPS listener port for the service
 
@@ -16,6 +16,12 @@ server:
 # Application-level security configuration
 microservice:
   security:
+
+    # Batch 9.5.8H.21D.1 - Internal IP decision security
+    ip:
+      internal-key: ${IP_INTERNAL_KEY}
+      enabled: false
+      decision-url: https://localhost:8081/internal/ip/decision
     jwt:
       secret-key:  ${JWT_TOKEN}
       expiration-time: 3600000

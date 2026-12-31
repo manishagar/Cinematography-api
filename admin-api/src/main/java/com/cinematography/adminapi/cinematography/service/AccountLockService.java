@@ -3,9 +3,11 @@ import java.util.*; import org.springframework.stereotype.Service; import org.sp
 @Service @RequiredArgsConstructor
 public class AccountLockService {
  private final JdbcTemplate db; private final AuthenticationSettingsAccessService access; private final com.cinematography.notification.LoginNotificationService notifications;
+ @org.springframework.beans.factory.annotation.Value("${app.authentication.policy-editing.account-actions:false}") private boolean accountActions;
  @Transactional public List<Map<String,Object>> list(String bearer){access.read(bearer);return db.queryForList("SELECT TOP (100) user_id,username,role_id,status,admin_locked,force_password_change,failed_login_attempts FROM dbo.users ORDER BY user_id");}
  @Transactional(noRollbackFor=AuthenticationSettingsException.ReauthenticationFailed.class)
  public void change(String bearer,long id,String action,String reason,String password,HttpServletRequest request){
+  if(!accountActions)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Account actions disabled");
   if(action==null||reason==null||reason.strip().length()<5||reason.length()>500||!Set.of("LOCK","UNLOCK","FORCE_PASSWORD_CHANGE").contains(action))throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
   var actor=access.write(bearer,password,request);
   if(actor.id()==id)throw new ResponseStatusException(HttpStatus.FORBIDDEN);
