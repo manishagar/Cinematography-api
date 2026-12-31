@@ -46,9 +46,7 @@ microservice:
     # Batch 9.5.8H.21D.1 - Internal IP decision security
     ip:
       internal-key: ${IP_INTERNAL_KEY}
-    salt: ${JWT_SALT}
     salt: ${SECURITY_SALT}
-
 
     # Phase 5 - Security Center authorization (development)
     authentication-settings:

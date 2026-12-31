@@ -47,7 +47,7 @@ management:
 # Centralized logging configuration with trace correlation support
 logging:
   file:
-    name: ${LOG_DIR:./logs}/${spring.application.name}.log
+    name: /opt/cinematography/logs/service-registry.log
     # Centralized log file per service instance
 
   logback:

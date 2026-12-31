@@ -78,7 +78,7 @@ app:
   captcha:
     enabled: false
     secret: ${TURNSTILE_SECRET:}
-    hostname: ${TURNSTILE_HOSTNAME:desktop-2bmnodr}
+    hostname: ${TURNSTILE_HOSTNAME:vinayakcinematography.com}
     free-attempts: 3
 
   # Package 6
@@ -126,7 +126,7 @@ http:
 # Centralized logging with trace and span correlation
 logging:
   file:
-    name: ${LOG_DIR:./logs}/${spring.application.name}.log
+    name: /opt/cinematography/logs/admin-api.log
     max-size: 10MB
     max-history: 10
     # Log rotation strategy for disk protection
