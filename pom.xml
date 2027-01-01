@@ -99,6 +99,11 @@
         <artifactId>admin-api</artifactId>
         <version>${project.version}</version>
       </dependency>
+      <dependency>
+        <groupId>com.cinematography</groupId>
+        <artifactId>notification-api</artifactId>
+        <version>${project.version}</version>
+    </dependency>
 
       <!-- OpenAPI JSON generation only; Swagger UI intentionally excluded in production -->
       <dependency>
@@ -519,6 +524,7 @@
     <!-- Services -->
     <module>service-registry</module>
     <module>admin-api</module>
+    <module>notification-api</module>
     <module>translation-api</module>
     <module>api-gateway</module>
   </modules>

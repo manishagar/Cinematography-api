@@ -1,0 +1,1 @@
+IF OBJECT_ID('phase7_delivery','U') IS NULL CREATE TABLE phase7_delivery(delivery_id bigint IDENTITY PRIMARY KEY,event_type varchar(50) NOT NULL,delivery_status varchar(30) NOT NULL,created_at datetime2 NOT NULL DEFAULT SYSUTCDATETIME());

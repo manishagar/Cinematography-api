@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class PasswordExpiryEmailService {
 
     private final JavaMailSender mailSender;
+    @org.springframework.beans.factory.annotation.Autowired private com.cinematography.adminapi.cinematography.service.Phase7MailTracking phase7Tracking;
 
     @Value("${app.mail.from}")
     private String fromEmail;
@@ -95,7 +96,7 @@ public class PasswordExpiryEmailService {
         mail.setSubject(subject);
         mail.setText(message);
 
-        mailSender.send(mail);
+        phase7Tracking.send(mailSender, mail, "PASSWORD_EXPIRY");
 
         log.info(
                 "Password expiry notification sent for user '{}'",

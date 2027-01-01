@@ -22,6 +22,7 @@ public class LoginNotificationService {
             .withZone(ZoneId.of("Asia/Kolkata"));
 
     private final JavaMailSender mailSender;
+    @org.springframework.beans.factory.annotation.Autowired private com.cinematography.adminapi.cinematography.service.Phase7MailTracking phase7Tracking;
     private final String fromAddress;
 
     public LoginNotificationService(
@@ -63,7 +64,7 @@ public class LoginNotificationService {
                             + "Regards,\n"
                             + "Shree Vani Team");
 
-            mailSender.send(message);
+            phase7Tracking.send(mailSender, message, "LOGIN_SUCCESS");
 
         } catch (Exception ex) {
             // Login remains successful if email delivery fails.
@@ -101,7 +102,7 @@ public class LoginNotificationService {
                     "Hello " + username + ",\n\n"
                             + detail + "\nTime: " + FORMATTER.format(time)
                             + "\nIf this was not you, review your account security and active sessions.");
-            mailSender.send(message);
+            phase7Tracking.send(mailSender, message, "SECURITY_ALERT");
         } catch (Exception ex) {
             log.warn("Security alert delivery failed for user '{}'", username, ex);
         }

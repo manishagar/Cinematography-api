@@ -1,0 +1,17 @@
+[Unit]
+Description=Cinematography Notification API
+After=network-online.target service-registry.service
+Wants=network-online.target
+[Service]
+User=cinematography
+Group=cinematography
+WorkingDirectory=/opt/cinematography/notification-api
+EnvironmentFile=/etc/cinematography/notification-api.env
+ExecStart=/usr/bin/java -jar /opt/cinematography/notification-api/notification-api.jar --spring.config.name=notification-api
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

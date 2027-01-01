@@ -50,6 +50,14 @@ banner:
     max-file-size: 10MB
 
 app:
+  notification:
+    queue-login-success: ${NOTIFICATION_QUEUE_LOGIN_SUCCESS:true}
+    management-writes-enabled: ${NOTIFICATION_MANAGEMENT_WRITES_ENABLED:true}
+    require-remote: ${NOTIFICATION_REQUIRE_REMOTE:true}
+    remote-enabled: ${NOTIFICATION_REMOTE_ENABLED:true}
+    base-url: ${NOTIFICATION_BASE_URL:https://localhost:8083}
+    internal-key: ${NOTIFICATION_INTERNAL_KEY}
+    management-key: ${NOTIFICATION_MANAGEMENT_KEY:}
   # Batch 7 - Session policy reconciliation
   session:
     reconciliation-enabled: false

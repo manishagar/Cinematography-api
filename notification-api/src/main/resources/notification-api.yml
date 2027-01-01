@@ -1,0 +1,96 @@
+spring:
+  application:
+    name: notification-api
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dv}
+  main:
+    banner-mode: console
+  config:
+    import:
+      - "classpath:${spring.application.name}-${spring.profiles.active}.yml"
+      - "file:${CINEMATOGRAPHY_CONFIG_DIR}/apis/security-${spring.profiles.active}.yml"
+      # Load environment-specific overrides at startup
+  banner:
+    location: classpath:banner.txt
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+  web:
+    resources:
+      add-mappings: false
+app:
+  mail:
+    from: ${MAIL_FROM:${spring.mail.username}}
+  notification:
+    management-writes-enabled: ${APP_NOTIFICATION_MANAGEMENT_WRITES_ENABLED:true}
+    retention-enabled: ${NOTIFICATION_RETENTION_ENABLED:true}
+    retention-days: ${NOTIFICATION_RETENTION_DAYS:30}
+    queue-enabled: ${NOTIFICATION_QUEUE_ENABLED:true}
+    queue-worker-enabled: ${NOTIFICATION_QUEUE_WORKER_ENABLED:true}
+    queue-poll-ms: ${NOTIFICATION_QUEUE_POLL_MS:5000}
+    rule-enforcement-enabled: ${NOTIFICATION_RULE_ENFORCEMENT_ENABLED:true}
+    template-rendering-enabled: ${NOTIFICATION_TEMPLATE_RENDERING_ENABLED:true}
+    internal-key: ${NOTIFICATION_INTERNAL_KEY}
+    management-key: ${NOTIFICATION_MANAGEMENT_KEY}
+springdoc:
+  api-docs:
+    path: /notification/v3/api-docs
+    enabled: false
+  swagger-ui:
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+  tracing:
+    sampling:
+      probability: 0.1
+  observations:
+    key-values:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: false
+http:
+  client:
+    max-total: 200
+    max-per-route: 50
+    connect-timeout-ms: 5000
+    response-timeout-ms: 15000
+    connection-request-timeout-ms: 5000
+    evict-idle-minutes: 1
+logging:
+  file:
+    name: ${LOG_DIR:./logs}/${spring.application.name}.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 10
+      total-size-cap: 200MB
+  level:
+    root: INFO
+    '[com.netflix.discovery.DiscoveryClient]': WARN
+    '[org.springframework.jdbc.core.JdbcTemplate]': WARN
+    '[com.cinematography.notificationapi]': INFO
+    '[com.cinematography.core]': INFO
+    '[com.cinematography.web]': INFO
+  pattern:
+    file: '%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [${spring.application.name}, traceId=%X{traceId},
+      spanId=%X{spanId}] %logger{36} - %m%n'

@@ -13,12 +13,14 @@ import com.cinematography.adminapi.cinematography.repository.EnquiryRepository;
 import com.cinematography.adminapi.cinematography.service.EnquiryService;
 
 import lombok.RequiredArgsConstructor;
+import com.cinematography.adminapi.cinematography.service.Phase7MailTracking;
 
 @Service
 @RequiredArgsConstructor
 public class EnquiryServiceImpl implements EnquiryService {
     private final EnquiryRepository enquiryRepository;
     private final JavaMailSender mailSender;
+    private final Phase7MailTracking notificationTracking;
 
     @Override
     public void sendEnquiry(EnquiresRequest request) {
@@ -56,7 +58,7 @@ public class EnquiryServiceImpl implements EnquiryService {
                         "Message :\n" +
                         request.getMessage());
 
-        mailSender.send(mail);
+        notificationTracking.send(mailSender, mail, "CUSTOMER_ENQUIRY");
     }
 
 }

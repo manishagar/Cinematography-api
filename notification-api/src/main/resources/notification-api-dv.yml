@@ -1,0 +1,41 @@
+server:
+  address: 127.0.0.1
+  port: 8083
+  forward-headers-strategy: none
+  ssl:
+    enabled: true
+    key-store: ${KEYSTORE_PATH}
+    key-store-password: ${KEYSTORE_PASSWORD}
+    key-store-type: ${KEYSTORE_TYPE}
+    key-alias: cinematography-all
+    key-password: ${KEY_PASSWORD}
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      idle-timeout: 600000
+      max-lifetime: 1800000
+eureka:
+  instance:
+    hostname: ${NOTIFICATION_HOST:localhost}
+    prefer-ip-address: false
+    secure-port: ${server.port}
+    secure-port-enabled: true
+    non-secure-port-enabled: false
+    home-page-url: https://${eureka.instance.hostname}:${server.port}/
+    health-check-url: https://${eureka.instance.hostname}:${server.port}/actuator/health
+    status-page-url: https://${eureka.instance.hostname}:${server.port}/actuator/info
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_URL:http://127.0.0.1:8761/eureka/}
+management:
+  tracing:
+    sampling:
+      probability: 1.0

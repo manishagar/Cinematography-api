@@ -1,0 +1,32 @@
+package com.cinematography.notificationapi.controller;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import lombok.RequiredArgsConstructor;
+@RestController @RequiredArgsConstructor @Transactional(readOnly=true)
+@RequestMapping("/internal/notifications/history")
+public class Phase7Controller {
+ private final JdbcTemplate db;
+ @GetMapping("/audit") public Map<String,Object> audit(@RequestParam(name="page",defaultValue="0") int page){
+  if(page<0||page>100000) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+  return Map.of("items",db.queryForList("SELECT audit_id,action_type,object_code,actor_id,CONVERT(varchar(33),created_at,126)+'Z' created_at FROM dbo.phase7_management_audit ORDER BY audit_id DESC OFFSET ? ROWS FETCH NEXT 25 ROWS ONLY",(long)page*25),"total",db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.phase7_management_audit",Long.class));
+ }
+ @GetMapping public List<Map<String,Object>> history(){return db.queryForList("SELECT TOP (200) delivery_id,event_type,delivery_status,CONVERT(varchar(33),created_at,126)+'Z' created_at FROM dbo.phase7_delivery ORDER BY delivery_id DESC");}
+ @GetMapping("/search") public Map<String,Object> search(
+   @RequestParam(name="page",defaultValue="0") int page, @RequestParam(name="size",defaultValue="50") int size,
+   @RequestParam(name="eventType",required=false) String eventType, @RequestParam(name="status",required=false) String status){
+  if(page<0 || size<1 || size>200 || page>100000 || (eventType!=null && !eventType.matches("[A-Z][A-Z0-9_]{0,49}")) || (status!=null && !status.matches("[A-Z_]{1,30}")))
+   throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Invalid search parameters");
+  String where=" WHERE 1=1"; List<Object> args=new ArrayList<>();
+  if(eventType!=null){where+=" AND event_type=?";args.add(eventType);}
+  if(status!=null){where+=" AND delivery_status=?";args.add(status);}
+  Long total=db.queryForObject("SELECT COUNT_BIG(*) FROM dbo.phase7_delivery"+where,Long.class,args.toArray());
+  args.add((long)page*size);args.add(size);
+  var items=db.queryForList("SELECT delivery_id,event_type,delivery_status,CONVERT(varchar(33),created_at,126)+'Z' created_at FROM dbo.phase7_delivery"+where+" ORDER BY delivery_id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",args.toArray());
+  return Map.of("items",items,"page",page,"size",size,"total",total);
+ }
+ @GetMapping("/rules") public List<Map<String,Object>> rules(){return db.queryForList("SELECT rule_code,channel,enabled FROM dbo.phase7_rule ORDER BY 1");}
+ @GetMapping("/templates") public List<Map<String,Object>> templates(){return db.queryForList("SELECT template_code,subject,body FROM dbo.phase7_template ORDER BY 1");}
+}
