@@ -63,6 +63,11 @@ public class NotificationApiClient {
     public boolean isEnabled() { return enabled; }
 
     public void send(SimpleMailMessage mail, String eventType) {
+        send(mail,eventType,java.util.UUID.randomUUID());
+    }
+
+    public void send(SimpleMailMessage mail, String eventType, java.util.UUID requestId) {
+        java.util.Objects.requireNonNull(requestId);
         String[] recipients = mail.getTo();
         if (recipients == null || recipients.length != 1 || mail.getCc() != null
                 || mail.getBcc() != null) {
@@ -70,7 +75,7 @@ public class NotificationApiClient {
         }
         try {
             if(queueLogin && "LOGIN_SUCCESS".equals(eventType)) {
-                var response=client.post().uri(base.resolve("/internal/notifications/queue")).header("X-Notification-Key",key).contentType(MediaType.APPLICATION_JSON).body(Map.of("requestId",java.util.UUID.randomUUID().toString(),"email",new EmailRequest(recipients[0],mail.getSubject(),mail.getText(),eventType,mail.getReplyTo()))).retrieve().toEntity(Map.class);
+                var response=client.post().uri(base.resolve("/internal/notifications/queue")).header("X-Notification-Key",key).contentType(MediaType.APPLICATION_JSON).body(Map.of("requestId",requestId.toString(),"email",new EmailRequest(recipients[0],mail.getSubject(),mail.getText(),eventType,mail.getReplyTo()))).retrieve().toEntity(Map.class);
                 if(response.getStatusCode().value()!=202||response.getBody()==null||!"QUEUED".equals(response.getBody().get("status")))throw new MailSendException("Queue acceptance not confirmed");
                 return;
             }

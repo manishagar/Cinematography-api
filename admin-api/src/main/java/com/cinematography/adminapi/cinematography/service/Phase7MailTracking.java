@@ -13,7 +13,10 @@ public class Phase7MailTracking {
  private final NotificationApiClient notificationClient; private final JdbcTemplate db; private final TransactionTemplate tx;
  public Phase7MailTracking(JdbcTemplate db,PlatformTransactionManager manager,NotificationApiClient notificationClient){this.notificationClient=notificationClient;this.db=db;tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);}
  public void send(JavaMailSender sender,SimpleMailMessage mail,String type){
-  if(notificationClient.isEnabled()){notificationClient.send(mail,type);return;}
+  send(sender,mail,type,java.util.UUID.randomUUID());
+ }
+ public void send(JavaMailSender sender,SimpleMailMessage mail,String type,java.util.UUID requestId){
+  if(notificationClient.isEnabled()){notificationClient.send(mail,type,requestId);return;}
   try{sender.send(mail);}catch(RuntimeException e){record(type,"FAILED");throw e;}record(type,"SMTP_ACCEPTED");
  }
  private void record(String type,String status){try{tx.executeWithoutResult(s->db.update("INSERT INTO dbo.phase7_delivery(event_type,delivery_status) VALUES (?,?)",type,status));}catch(RuntimeException e){org.slf4j.LoggerFactory.getLogger(getClass()).warn("Notification tracking unavailable");}}

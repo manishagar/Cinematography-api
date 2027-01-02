@@ -13,3 +13,10 @@ Check "/internal/notifications/queue/list" $d 403
 Check "/internal/notifications/templates" $m 200
 Check "/internal/notifications/operations/readiness" $m 200
 Check "/internal/notifications/templates/LOGIN_SUCCESS/versions" $m 200
+
+Check "/internal/notifications/rules" $m 200
+Check "/internal/notifications/history/audit?page=0" $m 200
+Check "/internal/notifications/queue/list?page=0" $m 200
+Check "/internal/notifications/operations/statistics" $m 200
+Check "/internal/notifications/operations/retry-diagnostics" $m 200
+Check "/internal/notifications/templates/LOGIN_SUCCESS/versions" $d 403

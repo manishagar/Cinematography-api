@@ -57,7 +57,7 @@ app:
     remote-enabled: ${NOTIFICATION_REMOTE_ENABLED:true}
     base-url: ${NOTIFICATION_BASE_URL:https://localhost:8083}
     internal-key: ${NOTIFICATION_INTERNAL_KEY}
-    management-key: ${NOTIFICATION_MANAGEMENT_KEY:}
+    management-key: ${NOTIFICATION_MANAGEMENT_KEY}
   # Batch 7 - Session policy reconciliation
   session:
     reconciliation-enabled: false

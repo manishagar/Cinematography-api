@@ -64,7 +64,12 @@ public class LoginNotificationService {
                             + "Regards,\n"
                             + "Shree Vani Team");
 
-            phase7Tracking.send(mailSender, message, "LOGIN_SUCCESS");
+            // Stable for repeated submission of the same recipient/user/login instant.
+            String identity = java.util.Base64.getEncoder().encodeToString(username.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    + ":" + java.util.Base64.getEncoder().encodeToString(recipientEmail.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    + ":" + loginTime.toString();
+            java.util.UUID requestId = java.util.UUID.nameUUIDFromBytes(("LOGIN_SUCCESS:v1:" + identity).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            phase7Tracking.send(mailSender, message, "LOGIN_SUCCESS", requestId);
 
         } catch (Exception ex) {
             // Login remains successful if email delivery fails.
